@@ -5,6 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>UNIKO Filas | Ecrã Público</title>
+
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#10251b;color:white;font-family:Arial,sans-serif;height:100vh;overflow:hidden}
@@ -32,55 +33,112 @@ footer{height:10vh;background:#174b35;display:flex;align-items:center;justify-co
 }
 </style>
 </head>
+
 <body>
+
 <header>
 <h1>UNIKO FILAS</h1>
 <span>BY MR · GESTÃO INTELIGENTE DE ATENDIMENTO</span>
 </header>
+
 <main>
+
 <section class="video-area">
 <div>
 <h2>ÁREA DE TELEVISÃO</h2>
 <p>Espaço reservado para TV ou entrada HDMI.</p>
 </div>
 </section>
+
 <section class="calls">
 <h2>ATENDIMENTO</h2>
+
 <div class="current">
 <small>ÚLTIMA SENHA CHAMADA</small>
 <div id="number">---</div>
 <div id="counter">Aguardamos chamadas</div>
 </div>
+
 <h2>CHAMADAS ANTERIORES</h2>
+
 <div class="history" id="history">
 <div class="item">A aguardar chamadas...</div>
 </div>
+
 <div class="waiting">
 <h2>EM ESPERA</h2>
 <div id="waiting">A carregar...</div>
 </div>
+
 </section>
 </main>
-<footer>Por favor, aguarde pela sua senha · UNIKO Filas — By MR</footer>
+
+<footer>
+Por favor, aguarde pela sua senha · UNIKO Filas — By MR
+</footer>
+
 <script>
-const API=window.UNIKO_API_URL||"";
+const API="https://uniko-filas-by-mr-production.up.railway.app";
+const ESTABLISHMENT_ID=2;
+
 async function refresh(){
+
  try{
-  const r=await fetch(API+"/api/tv");
-  if(!r.ok)throw new Error();
-  const data=await r.json();
-  document.getElementById("number").textContent=data.current?.ticket||"---";
-  document.getElementById("counter").textContent=data.current?.counter||"Aguardamos chamadas";
-  document.getElementById("history").innerHTML=(data.history||[]).map(x=>
-   `<div class="item"><strong>${x.ticket}</strong><span>${x.counter}</span></div>`
+
+  const response=await fetch(
+   API+"/api/tv?establishment_id="+ESTABLISHMENT_ID
+  );
+
+  if(!response.ok){
+   throw new Error("Erro HTTP "+response.status);
+  }
+
+  const data=await response.json();
+
+  // Última senha chamada
+  document.getElementById("number").textContent=
+   data.current?.ticket||"---";
+
+  document.getElementById("counter").textContent=
+   data.current
+    ? "Balcão: "+data.current.counter
+    : "Aguardamos chamadas";
+
+  // Chamadas anteriores
+  const history=document.getElementById("history");
+
+  history.innerHTML=(data.previous||[]).map(x=>
+   `<div class="item">
+      <strong>${x.ticket}</strong>
+      <span>${x.counter}</span>
+    </div>`
   ).join("")||'<div class="item">Sem chamadas anteriores</div>';
-  document.getElementById("waiting").textContent=(data.waiting||[]).map(x=>x.ticket).join(" · ")||"Sem senhas em espera";
- }catch(e){
-  document.getElementById("waiting").textContent="A aguardar ligação ao servidor...";
+
+  // Senhas em espera
+  const waiting=document.getElementById("waiting");
+
+  waiting.innerHTML=(data.waiting||[]).map(x=>
+   `<div class="item">
+      <strong>${x.ticket}</strong>
+      <span>${x.counter}</span>
+    </div>`
+  ).join("")||"Sem senhas em espera";
+
+ }catch(error){
+
+  document.getElementById("waiting").textContent=
+   "A aguardar ligação ao servidor...";
+
+  console.error("UNIKO Filas:",error);
+
  }
+
 }
+
 refresh();
 setInterval(refresh,3000);
+
 </script>
+
 </body>
 </html>
