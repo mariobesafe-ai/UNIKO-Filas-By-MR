@@ -8,7 +8,7 @@ from sqlalchemy import (
     Integer,
     String,
 )
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
 class Base(DeclarativeBase):
@@ -18,61 +18,40 @@ class Base(DeclarativeBase):
 class Establishment(Base):
     __tablename__ = "establishments"
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     name: Mapped[str] = mapped_column(String(150), nullable=False)
-    active: Mapped[bool] = mapped_column(Boolean, default=True)
-
-    counters = relationship(
-        "Counter",
-        back_populates="establishment"
-    )
+    active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
 
 class Counter(Base):
     __tablename__ = "counters"
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     establishment_id: Mapped[int] = mapped_column(
-        ForeignKey("establishments.id"),
-        nullable=False
+        ForeignKey("establishments.id"), nullable=False, index=True
     )
     name: Mapped[str] = mapped_column(String(100), nullable=False)
     prefix: Mapped[str] = mapped_column(String(10), nullable=False)
-    next_number: Mapped[int] = mapped_column(Integer, default=1)
-    active: Mapped[bool] = mapped_column(Boolean, default=True)
-
-    establishment = relationship(
-        "Establishment",
-        back_populates="counters"
-    )
+    next_number: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
 
 class Ticket(Base):
     __tablename__ = "tickets"
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     establishment_id: Mapped[int] = mapped_column(
-        ForeignKey("establishments.id"),
-        nullable=False
+        ForeignKey("establishments.id"), nullable=False, index=True
     )
     counter_id: Mapped[int] = mapped_column(
-        ForeignKey("counters.id"),
-        nullable=False
+        ForeignKey("counters.id"), nullable=False, index=True
     )
     number: Mapped[int] = mapped_column(Integer, nullable=False)
     status: Mapped[str] = mapped_column(
-        String(20),
-        default="waiting"
+        String(20), default="waiting", nullable=False, index=True
     )
     created_at: Mapped[datetime] = mapped_column(
-        DateTime,
-        default=datetime.utcnow
+        DateTime, default=datetime.utcnow, nullable=False
     )
-    called_at: Mapped[datetime | None] = mapped_column(
-        DateTime,
-        nullable=True
-    )
-    finished_at: Mapped[datetime | None] = mapped_column(
-        DateTime,
-        nullable=True
-    )
+    called_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
