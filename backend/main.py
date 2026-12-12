@@ -1,28 +1,19 @@
 
-import os
-from datetime import datetime
 from contextlib import asynccontextmanager
+from datetime import datetime
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import create_engine, text
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
-DATABASE_URL = os.getenv("DATABASE_URL")
+from database import create_tables, get_db
 
-engine = None
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global engine
-
-    if DATABASE_URL:
-        engine = create_engine(DATABASE_URL, pool_pre_ping=True)
-
+    create_tables()
     yield
 
-    if engine:
-        engine.dispose()
 
 app = FastAPI(
     title="UNIKO Filas",
@@ -38,14 +29,15 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
 @app.get("/")
 def home():
     return {
         "system": "UNIKO Filas",
         "brand": "By MR",
-        "status": "online",
-        "message": "Servidor iniciado com sucesso"
+        "status": "online"
     }
+
 
 @app.get("/api/health")
 def health():
@@ -54,19 +46,11 @@ def health():
         "timestamp": datetime.utcnow().isoformat()
     }
 
+
 @app.get("/api/database")
-def database_status():
-    if not engine:
-        return {
-            "status": "not_configured",
-            "message": "Base de dados ainda não configurada"
-        }
-
+def database_status(db: Session = Depends(get_db)):
     try:
-        with engine.connect() as connection:
-            connection.execute(text("SELECT 1"))
-
+        db.execute(__import__("sqlalchemy").text("SELECT 1"))
         return {"status": "connected"}
-
-    except SQLAlchemyError:
+    except Exception:
         return {"status": "error"}
