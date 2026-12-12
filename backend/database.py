@@ -6,11 +6,10 @@ from sqlalchemy.orm import sessionmaker
 
 from models import Base
 
-
 DATABASE_URL = os.getenv("DATABASE_URL")
 
 if not DATABASE_URL:
-    raise RuntimeError("A variável DATABASE_URL ainda não está configurada.")
+    raise RuntimeError("A variável DATABASE_URL não está configurada.")
 
 if DATABASE_URL.startswith("postgres://"):
     DATABASE_URL = DATABASE_URL.replace(
@@ -43,4 +42,3 @@ def get_db():
         yield db
     finally:
         db.close()
-
