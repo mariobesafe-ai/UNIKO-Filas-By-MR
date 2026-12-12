@@ -19,49 +19,73 @@ button:active{transform:scale(.98)}
 button:disabled{opacity:.5;cursor:wait}
 #result{display:none;background:white;border-radius:18px;padding:30px;margin-top:30px}
 #number{font-size:65px;font-weight:bold;color:#187344}
+#message{color:#718078}
 small{color:#718078}
 </style>
 </head>
 <body>
+
 <header>
 <h1>UNIKO Filas</h1>
 <p>BY MR · BEM-VINDO</p>
 </header>
+
 <main>
 <h2>Escolha o seu atendimento</h2>
 <p>Selecione o serviço pretendido para retirar uma senha.</p>
+
 <div class="services">
 <button onclick="issue(1)">Atendimento Geral</button>
 <button onclick="issue(2)">Atendimento Prioritário</button>
 </div>
+
 <section id="result">
 <p>A sua senha é</p>
 <div id="number"></div>
-<p>Aguarde pela chamada no ecrã.</p>
-<button onclick="location.reload()">Concluído</button>
+<p id="message">Aguarde pela chamada no ecrã.</p>
+<button onclick="resetKiosk()">Concluído</button>
 </section>
+
 <p><small>UNIKO Filas — By MR</small></p>
 </main>
+
 <script>
-const API = window.UNIKO_API_URL || "";
+const API = "https://uniko-filas-by-mr-production.up.railway.app";
+
 async function issue(counterId){
  const buttons=document.querySelectorAll(".services button");
  buttons.forEach(b=>b.disabled=true);
+
  try{
   const response=await fetch(API+"/api/tickets",{
    method:"POST",
    headers:{"Content-Type":"application/json"},
    body:JSON.stringify({counter_id:counterId})
   });
+
   const data=await response.json();
-  if(!response.ok) throw new Error(data.detail || "Não foi possível emitir a senha.");
+
+  if(!response.ok){
+   throw new Error(data.detail || "Não foi possível emitir a senha.");
+  }
+
   document.getElementById("number").textContent=data.ticket;
+  document.getElementById("message").textContent="Aguarde pela chamada no ecrã.";
   document.getElementById("result").style.display="block";
+
  }catch(error){
-  alert("Não foi possível emitir a senha. O sistema poderá ainda não estar ligado ao servidor.");
+  alert("Não foi possível emitir a senha. Verifique a ligação ao servidor.");
   buttons.forEach(b=>b.disabled=false);
+  console.error(error);
  }
 }
+
+function resetKiosk(){
+ document.getElementById("result").style.display="none";
+ document.getElementById("number").textContent="";
+ document.querySelectorAll(".services button").forEach(b=>b.disabled=false);
+}
 </script>
+
 </body>
 </html>
