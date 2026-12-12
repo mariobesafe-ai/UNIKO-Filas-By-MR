@@ -20,7 +20,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="UNIKO Filas",
-    version="1.0.0",
+    version="1.1.0",
     lifespan=lifespan
 )
 
@@ -255,4 +255,79 @@ def finish_ticket(
     return {
         "id": ticket.id,
         "status": "finished"
+    }
+
+
+@app.get("/api/tv")
+def tv_data(
+    establishment_id: int = 2,
+    db: Session = Depends(get_db)
+):
+    establishment = db.get(Establishment, establishment_id)
+
+    if not establishment:
+        raise HTTPException(
+            status_code=404,
+            detail="Estabelecimento não encontrado"
+        )
+
+    def format_ticket(ticket):
+        counter = db.get(Counter, ticket.counter_id)
+
+        return {
+            "id": ticket.id,
+            "ticket": f"{counter.prefix}{ticket.number:03d}",
+            "counter": counter.name,
+            "status": ticket.status,
+            "called_at": (
+                ticket.called_at.isoformat()
+                if ticket.called_at else None
+            )
+        }
+
+    # Última senha chamada, incluindo a última já terminada
+    latest_tickets = db.scalars(
+        select(Ticket)
+        .where(
+            Ticket.establishment_id == establishment_id,
+            Ticket.called_at.is_not(None),
+            Ticket.status.in_(["called", "finished"])
+        )
+        .order_by(
+            Ticket.called_at.desc(),
+            Ticket.id.desc()
+        )
+        .limit(6)
+    ).all()
+
+    current = (
+        format_ticket(latest_tickets[0])
+        if latest_tickets else None
+    )
+
+    previous = [
+        format_ticket(ticket)
+        for ticket in latest_tickets[1:]
+    ]
+
+    # Senhas ainda à espera
+    waiting_tickets = db.scalars(
+        select(Ticket)
+        .where(
+            Ticket.establishment_id == establishment_id,
+            Ticket.status == "waiting"
+        )
+        .order_by(Ticket.created_at, Ticket.id)
+    ).all()
+
+    waiting = [
+        format_ticket(ticket)
+        for ticket in waiting_tickets
+    ]
+
+    return {
+        "establishment": establishment.name,
+        "current": current,
+        "previous": previous,
+        "waiting": waiting
     }
