@@ -1,0 +1,112 @@
+
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>UNIKO Filas | Funcionários</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:#f1f5f1;color:#20392c}
+header{background:#174b35;color:white;padding:22px 5%}
+header h1{margin:0}
+header small{color:#b9dfc5}
+main{max-width:900px;margin:35px auto;padding:20px}
+.card{background:white;border-radius:18px;padding:25px;margin-bottom:20px;box-shadow:0 4px 18px #0000000c}
+select{width:100%;padding:15px;border:1px solid #d5e0d7;border-radius:10px;font-size:17px}
+button{border:0;border-radius:12px;padding:16px 22px;background:#1d7549;color:white;font-size:17px;font-weight:bold;cursor:pointer;margin:6px}
+button.secondary{background:#e5f1e8;color:#205b3b}
+button:disabled{opacity:.5;cursor:wait}
+#current{text-align:center;font-size:65px;font-weight:bold;color:#187344;margin:20px}
+#status{text-align:center;color:#718078}
+.actions{text-align:center}
+</style>
+</head>
+<body>
+<header>
+<h1>UNIKO Filas</h1>
+<small>BY MR · PAINEL DE FUNCIONÁRIOS</small>
+</header>
+<main>
+<section class="card">
+<h2>Selecionar balcão</h2>
+<select id="counter">
+<option value="">A carregar balcões...</option>
+</select>
+<button onclick="loadCounters()" class="secondary">Atualizar balcões</button>
+</section>
+<section class="card">
+<h2>Atendimento atual</h2>
+<div id="current">---</div>
+<p id="status">Selecione um balcão para começar.</p>
+<div class="actions">
+<button onclick="callNext()">Chamar próxima senha</button>
+<button onclick="repeatTicket()" class="secondary">Repetir chamada</button>
+<button onclick="finishTicket()" class="secondary">Terminar atendimento</button>
+</div>
+</section>
+</main>
+<script>
+const API=window.UNIKO_API_URL||"";
+let currentTicket=null;
+
+async function loadCounters(){
+ const select=document.getElementById("counter");
+ try{
+  const response=await fetch(API+"/api/counters?establishment_id=1");
+  if(!response.ok)throw new Error();
+  const counters=await response.json();
+  select.innerHTML='<option value="">Escolha o balcão</option>';
+  counters.forEach(c=>{
+   if(c.active){
+    const option=document.createElement("option");
+    option.value=c.id;
+    option.textContent=c.name+" ("+c.prefix+")";
+    select.appendChild(option);
+   }
+  });
+ }catch(e){
+  select.innerHTML='<option value="">Não foi possível carregar os balcões</option>';
+ }
+}
+
+async function callNext(){
+ const id=document.getElementById("counter").value;
+ if(!id)return alert("Selecione primeiro um balcão.");
+ try{
+  const response=await fetch(API+"/api/counters/"+id+"/call-next",{method:"POST"});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail);
+  if(!data.id){currentTicket=null;document.getElementById("current").textContent="---";document.getElementById("status").textContent=data.message;return;}
+  currentTicket=data.id;
+  document.getElementById("current").textContent=data.ticket;
+  document.getElementById("status").textContent="Balcão: "+data.counter;
+ }catch(e){alert(e.message||"Erro ao chamar senha.");}
+}
+
+async function repeatTicket(){
+ if(!currentTicket)return alert("Não existe senha em atendimento.");
+ try{
+  const r=await fetch(API+"/api/tickets/"+currentTicket+"/repeat",{method:"POST"});
+  const d=await r.json();
+  if(!r.ok)throw new Error(d.detail);
+  document.getElementById("status").textContent="Chamada repetida · "+d.counter;
+ }catch(e){alert(e.message||"Erro ao repetir chamada.");}
+}
+
+async function finishTicket(){
+ if(!currentTicket)return alert("Não existe senha em atendimento.");
+ try{
+  const r=await fetch(API+"/api/tickets/"+currentTicket+"/finish",{method:"POST"});
+  const d=await r.json();
+  if(!r.ok)throw new Error(d.detail);
+  currentTicket=null;
+  document.getElementById("current").textContent="---";
+  document.getElementById("status").textContent="Atendimento terminado.";
+ }catch(e){alert(e.message||"Erro ao terminar atendimento.");}
+}
+
+loadCounters();
+</script>
+</body>
+</html>
