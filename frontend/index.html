@@ -1,95 +1,134 @@
+
 <!DOCTYPE html>
 <html lang="pt-PT">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>UNIKO Filas — By MR</title>
-    <style>
-        * { box-sizing: border-box; }
-        body {
-            margin: 0;
-            font-family: Arial, sans-serif;
-            background: #f3f6f2;
-            color: #20352b;
-        }
-        header {
-            background: #174b35;
-            color: white;
-            padding: 22px 5%;
-        }
-        header h1 { margin: 0; font-size: 25px; }
-        header span { color: #a9d8b8; font-size: 13px; }
-        main {
-            max-width: 1100px;
-            margin: 35px auto;
-            padding: 20px;
-        }
-        .intro { margin-bottom: 28px; }
-        .intro h2 { font-size: 28px; margin-bottom: 8px; }
-        .intro p { color: #718078; }
-        .panels {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-            gap: 18px;
-        }
-        .panel {
-            background: white;
-            border-radius: 16px;
-            padding: 25px;
-            box-shadow: 0 5px 20px #173b2510;
-            border: 1px solid #e5ece6;
-        }
-        .panel h3 { margin-top: 0; color: #245c40; }
-        .panel p { color: #718078; line-height: 1.5; }
-        .tag {
-            display: inline-block;
-            background: #e6f3e9;
-            color: #276344;
-            padding: 6px 10px;
-            border-radius: 20px;
-            font-size: 12px;
-        }
-        footer {
-            text-align: center;
-            color: #87938b;
-            padding: 35px;
-            font-size: 12px;
-        }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>UNIKO Filas — By MR</title>
+
+<style>
+*{box-sizing:border-box}
+
+body{
+    margin:0;
+    font-family:Arial,sans-serif;
+    background:#f3f6f2;
+    color:#20352b;
+}
+
+header{
+    background:#174b35;
+    color:white;
+    padding:22px 5%;
+}
+
+header h1{margin:0;font-size:25px}
+header span{color:#a9d8b8;font-size:13px}
+
+main{
+    max-width:1100px;
+    margin:35px auto;
+    padding:20px;
+}
+
+.intro{margin-bottom:28px}
+.intro h2{font-size:28px;margin-bottom:8px}
+.intro p{color:#718078}
+
+.panels{
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(230px,1fr));
+    gap:18px;
+}
+
+.panel{
+    display:block;
+    text-decoration:none;
+    background:white;
+    border-radius:16px;
+    padding:25px;
+    box-shadow:0 5px 20px #173b2510;
+    border:1px solid #e5ece6;
+    transition:transform .2s,box-shadow .2s;
+}
+
+.panel:hover{
+    transform:translateY(-5px);
+    box-shadow:0 9px 25px #173b2520;
+}
+
+.panel h3{margin-top:0;color:#245c40}
+.panel p{color:#718078;line-height:1.5}
+.panel .open{
+    color:#187344;
+    font-weight:bold;
+    font-size:14px;
+}
+
+.tag{
+    display:inline-block;
+    background:#e6f3e9;
+    color:#276344;
+    padding:6px 10px;
+    border-radius:20px;
+    font-size:12px;
+}
+
+footer{
+    text-align:center;
+    color:#87938b;
+    padding:35px;
+    font-size:12px;
+}
+</style>
 </head>
+
 <body>
-    <header>
-        <h1>UNIKO Filas</h1>
-        <span>BY MR · GESTÃO INTELIGENTE DE FILAS</span>
-    </header>
 
-    <main>
-        <section class="intro">
-            <span class="tag">PLATAFORMA DE GESTÃO</span>
-            <h2>Bem-vindo ao UNIKO Filas</h2>
-            <p>Uma nova forma de organizar o atendimento e gerir filas de espera.</p>
-        </section>
+<header>
+    <h1>UNIKO Filas</h1>
+    <span>BY MR · GESTÃO INTELIGENTE DE FILAS</span>
+</header>
 
-        <section class="panels">
-            <article class="panel">
-                <h3>Quiosque</h3>
-                <p>Emissão de senhas para os clientes escolherem o serviço pretendido.</p>
-            </article>
-            <article class="panel">
-                <h3>Painel de Funcionários</h3>
-                <p>Gestão de balcões e chamada da próxima senha.</p>
-            </article>
-            <article class="panel">
-                <h3>Ecrã Público</h3>
-                <p>Visualização das chamadas e dos postos de atendimento.</p>
-            </article>
-            <article class="panel">
-                <h3>Administração</h3>
-                <p>Configuração de serviços, balcões e funcionários.</p>
-            </article>
-        </section>
-    </main>
+<main>
 
-    <footer>UNIKO Filas — By MR · 2026</footer>
+    <section class="intro">
+        <span class="tag">PLATAFORMA DE GESTÃO</span>
+        <h2>Bem-vindo ao UNIKO Filas</h2>
+        <p>Uma nova forma de organizar o atendimento e gerir filas de espera.</p>
+    </section>
+
+    <section class="panels">
+
+        <a class="panel" href="kiosk.html">
+            <h3>Quiosque</h3>
+            <p>Emissão de senhas para os clientes escolherem o serviço pretendido.</p>
+            <span class="open">Abrir quiosque →</span>
+        </a>
+
+        <a class="panel" href="staff.html">
+            <h3>Painel de Funcionários</h3>
+            <p>Gestão de balcões e chamada da próxima senha.</p>
+            <span class="open">Abrir painel →</span>
+        </a>
+
+        <a class="panel" href="tv.html">
+            <h3>Ecrã Público</h3>
+            <p>Visualização das chamadas e dos postos de atendimento.</p>
+            <span class="open">Abrir ecrã público →</span>
+        </a>
+
+        <a class="panel" href="admin.html">
+            <h3>Administração</h3>
+            <p>Configuração de serviços, balcões e funcionários.</p>
+            <span class="open">Abrir administração →</span>
+        </a>
+
+    </section>
+
+</main>
+
+<footer>UNIKO Filas — By MR · 2026</footer>
+
 </body>
 </html>
