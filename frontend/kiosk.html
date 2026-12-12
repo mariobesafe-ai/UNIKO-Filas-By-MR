@@ -1,0 +1,67 @@
+
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>UNIKO Filas | Tirar Senha</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:#f1f5f1;color:#20392c}
+header{background:#174b35;color:white;padding:25px;text-align:center}
+header h1{margin:0;font-size:30px}
+header p{margin:6px 0 0;color:#b9dfc5}
+main{max-width:850px;margin:40px auto;padding:20px;text-align:center}
+h2{font-size:30px}
+.services{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px;margin-top:30px}
+button{border:0;border-radius:16px;padding:30px 15px;background:white;color:#205b3b;font-size:23px;font-weight:bold;cursor:pointer;box-shadow:0 4px 18px #00000012}
+button:active{transform:scale(.98)}
+button:disabled{opacity:.5;cursor:wait}
+#result{display:none;background:white;border-radius:18px;padding:30px;margin-top:30px}
+#number{font-size:65px;font-weight:bold;color:#187344}
+small{color:#718078}
+</style>
+</head>
+<body>
+<header>
+<h1>UNIKO Filas</h1>
+<p>BY MR · BEM-VINDO</p>
+</header>
+<main>
+<h2>Escolha o seu atendimento</h2>
+<p>Selecione o serviço pretendido para retirar uma senha.</p>
+<div class="services">
+<button onclick="issue(1)">Atendimento Geral</button>
+<button onclick="issue(2)">Atendimento Prioritário</button>
+</div>
+<section id="result">
+<p>A sua senha é</p>
+<div id="number"></div>
+<p>Aguarde pela chamada no ecrã.</p>
+<button onclick="location.reload()">Concluído</button>
+</section>
+<p><small>UNIKO Filas — By MR</small></p>
+</main>
+<script>
+const API = window.UNIKO_API_URL || "";
+async function issue(counterId){
+ const buttons=document.querySelectorAll(".services button");
+ buttons.forEach(b=>b.disabled=true);
+ try{
+  const response=await fetch(API+"/api/tickets",{
+   method:"POST",
+   headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({counter_id:counterId})
+  });
+  const data=await response.json();
+  if(!response.ok) throw new Error(data.detail || "Não foi possível emitir a senha.");
+  document.getElementById("number").textContent=data.ticket;
+  document.getElementById("result").style.display="block";
+ }catch(error){
+  alert("Não foi possível emitir a senha. O sistema poderá ainda não estar ligado ao servidor.");
+  buttons.forEach(b=>b.disabled=false);
+ }
+}
+</script>
+</body>
+</html>
