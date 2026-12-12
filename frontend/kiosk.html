@@ -5,6 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>UNIKO Filas | Tirar Senha</title>
+
 <style>
 *{box-sizing:border-box}
 body{margin:0;font-family:Arial,sans-serif;background:#f1f5f1;color:#20392c}
@@ -21,8 +22,10 @@ button:disabled{opacity:.5;cursor:wait}
 #number{font-size:65px;font-weight:bold;color:#187344}
 #message{color:#718078}
 small{color:#718078}
+#error{color:#a33;margin-top:20px}
 </style>
 </head>
+
 <body>
 
 <header>
@@ -31,13 +34,15 @@ small{color:#718078}
 </header>
 
 <main>
+
 <h2>Escolha o seu atendimento</h2>
 <p>Selecione o serviço pretendido para retirar uma senha.</p>
 
-<div class="services">
-<button onclick="issue(1)">Atendimento Geral</button>
-<button onclick="issue(2)">Atendimento Prioritário</button>
+<div class="services" id="services">
+<p>A carregar serviços...</p>
 </div>
+
+<p id="error"></p>
 
 <section id="result">
 <p>A sua senha é</p>
@@ -47,44 +52,116 @@ small{color:#718078}
 </section>
 
 <p><small>UNIKO Filas — By MR</small></p>
+
 </main>
 
 <script>
-const API = "https://uniko-filas-by-mr-production.up.railway.app";
+const API="https://uniko-filas-by-mr-production.up.railway.app";
+const ESTABLISHMENT_ID=2;
 
-async function issue(counterId){
+async function readResponse(response){
+ const text=await response.text();
+ let data={};
+
+ try{
+  data=text?JSON.parse(text):{};
+ }catch(e){
+  data={detail:text||"Resposta inválida do servidor."};
+ }
+
+ if(!response.ok){
+  throw new Error(data.detail||"Erro de comunicação com o servidor.");
+ }
+
+ return data;
+}
+
+async function loadCounters(){
+
+ const container=document.getElementById("services");
+ const error=document.getElementById("error");
+
+ container.innerHTML="<p>A carregar serviços...</p>";
+ error.textContent="";
+
+ try{
+
+  const response=await fetch(
+   API+"/api/counters?establishment_id="+ESTABLISHMENT_ID
+  );
+
+  const counters=await readResponse(response);
+
+  const activeCounters=counters.filter(c=>c.active);
+
+  container.innerHTML="";
+
+  if(activeCounters.length===0){
+   container.innerHTML="<p>Não existem serviços disponíveis neste momento.</p>";
+   return;
+  }
+
+  activeCounters.forEach(counter=>{
+
+   const button=document.createElement("button");
+
+   button.textContent=counter.name;
+   button.onclick=()=>issue(counter.id,button);
+
+   container.appendChild(button);
+
+  });
+
+ }catch(e){
+
+  container.innerHTML="<p>Não foi possível carregar os serviços.</p>";
+  error.textContent=e.message;
+
+ }
+
+}
+
+async function issue(counterId,button){
+
  const buttons=document.querySelectorAll(".services button");
  buttons.forEach(b=>b.disabled=true);
 
  try{
+
   const response=await fetch(API+"/api/tickets",{
    method:"POST",
    headers:{"Content-Type":"application/json"},
    body:JSON.stringify({counter_id:counterId})
   });
 
-  const data=await response.json();
-
-  if(!response.ok){
-   throw new Error(data.detail || "Não foi possível emitir a senha.");
-  }
+  const data=await readResponse(response);
 
   document.getElementById("number").textContent=data.ticket;
-  document.getElementById("message").textContent="Aguarde pela chamada no ecrã.";
+  document.getElementById("message").textContent=
+   "Aguarde pela chamada no ecrã.";
+
   document.getElementById("result").style.display="block";
 
  }catch(error){
-  alert("Não foi possível emitir a senha. Verifique a ligação ao servidor.");
+
+  alert(error.message||"Não foi possível emitir a senha.");
   buttons.forEach(b=>b.disabled=false);
   console.error(error);
+
  }
+
 }
 
 function resetKiosk(){
+
  document.getElementById("result").style.display="none";
  document.getElementById("number").textContent="";
- document.querySelectorAll(".services button").forEach(b=>b.disabled=false);
+ loadCounters();
+
 }
+
+loadCounters();
+
 </script>
 
 </body>
