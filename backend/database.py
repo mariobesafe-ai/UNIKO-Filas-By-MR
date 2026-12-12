@@ -6,25 +6,19 @@ from sqlalchemy.orm import sessionmaker
 
 from models import Base
 
+
 DATABASE_URL = os.getenv("DATABASE_URL")
 
 if not DATABASE_URL:
-    raise RuntimeError(
-        "A variável DATABASE_URL ainda não está configurada."
-    )
+    raise RuntimeError("A variável DATABASE_URL ainda não está configurada.")
 
-# Compatibilidade com URLs fornecidos pelo Railway
 if DATABASE_URL.startswith("postgres://"):
     DATABASE_URL = DATABASE_URL.replace(
-        "postgres://",
-        "postgresql+psycopg://",
-        1
+        "postgres://", "postgresql+psycopg://", 1
     )
 elif DATABASE_URL.startswith("postgresql://"):
     DATABASE_URL = DATABASE_URL.replace(
-        "postgresql://",
-        "postgresql+psycopg://",
-        1
+        "postgresql://", "postgresql+psycopg://", 1
     )
 
 engine = create_engine(
@@ -49,3 +43,4 @@ def get_db():
         yield db
     finally:
         db.close()
+
