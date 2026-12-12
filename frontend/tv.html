@@ -1,0 +1,86 @@
+
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>UNIKO Filas | Ecrã Público</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#10251b;color:white;font-family:Arial,sans-serif;height:100vh;overflow:hidden}
+header{height:12vh;background:#174b35;display:flex;align-items:center;justify-content:space-between;padding:0 3%}
+header h1{font-size:clamp(22px,3vw,40px);margin:0}
+header span{color:#b9dfc5;font-size:clamp(12px,1.5vw,18px)}
+main{height:78vh;display:grid;grid-template-columns:60% 40%;gap:0}
+.video-area{background:#101512;display:flex;align-items:center;justify-content:center;text-align:center;padding:30px}
+.video-area h2{font-size:clamp(24px,3vw,42px);color:#b9dfc5}
+.video-area p{color:#aab8af;font-size:18px}
+.calls{background:#f4f7f4;color:#20392c;padding:25px;overflow:auto}
+.calls h2{margin-top:0;font-size:clamp(20px,2.2vw,30px);color:#205b3b}
+.current{background:#174b35;color:white;border-radius:16px;padding:22px;text-align:center;margin-bottom:22px}
+.current small{color:#b9dfc5}
+#number{font-size:clamp(48px,6vw,82px);font-weight:bold;margin:10px}
+#counter{font-size:clamp(18px,2vw,25px)}
+.history{display:grid;gap:12px}
+.item{background:white;border:1px solid #e1e9e2;border-radius:12px;padding:16px;display:flex;justify-content:space-between;align-items:center;font-size:19px}
+.item strong{color:#187344;font-size:24px}
+.waiting{margin-top:25px}
+footer{height:10vh;background:#174b35;display:flex;align-items:center;justify-content:center;color:#c5dfce;font-size:clamp(13px,1.5vw,19px)}
+@media(max-width:700px){
+ main{grid-template-columns:1fr;height:78vh}
+ .video-area{display:none}
+}
+</style>
+</head>
+<body>
+<header>
+<h1>UNIKO FILAS</h1>
+<span>BY MR · GESTÃO INTELIGENTE DE ATENDIMENTO</span>
+</header>
+<main>
+<section class="video-area">
+<div>
+<h2>ÁREA DE TELEVISÃO</h2>
+<p>Espaço reservado para TV ou entrada HDMI.</p>
+</div>
+</section>
+<section class="calls">
+<h2>ATENDIMENTO</h2>
+<div class="current">
+<small>ÚLTIMA SENHA CHAMADA</small>
+<div id="number">---</div>
+<div id="counter">Aguardamos chamadas</div>
+</div>
+<h2>CHAMADAS ANTERIORES</h2>
+<div class="history" id="history">
+<div class="item">A aguardar chamadas...</div>
+</div>
+<div class="waiting">
+<h2>EM ESPERA</h2>
+<div id="waiting">A carregar...</div>
+</div>
+</section>
+</main>
+<footer>Por favor, aguarde pela sua senha · UNIKO Filas — By MR</footer>
+<script>
+const API=window.UNIKO_API_URL||"";
+async function refresh(){
+ try{
+  const r=await fetch(API+"/api/tv");
+  if(!r.ok)throw new Error();
+  const data=await r.json();
+  document.getElementById("number").textContent=data.current?.ticket||"---";
+  document.getElementById("counter").textContent=data.current?.counter||"Aguardamos chamadas";
+  document.getElementById("history").innerHTML=(data.history||[]).map(x=>
+   `<div class="item"><strong>${x.ticket}</strong><span>${x.counter}</span></div>`
+  ).join("")||'<div class="item">Sem chamadas anteriores</div>';
+  document.getElementById("waiting").textContent=(data.waiting||[]).map(x=>x.ticket).join(" · ")||"Sem senhas em espera";
+ }catch(e){
+  document.getElementById("waiting").textContent="A aguardar ligação ao servidor...";
+ }
+}
+refresh();
+setInterval(refresh,3000);
+</script>
+</body>
+</html>
