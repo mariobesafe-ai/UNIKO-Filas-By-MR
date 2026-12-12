@@ -23,10 +23,12 @@ button:disabled{opacity:.5;cursor:wait}
 </style>
 </head>
 <body>
+
 <header>
 <h1>UNIKO Filas</h1>
 <small>BY MR · PAINEL DE FUNCIONÁRIOS</small>
 </header>
+
 <main>
 <section class="card">
 <h2>Selecionar balcão</h2>
@@ -35,6 +37,7 @@ button:disabled{opacity:.5;cursor:wait}
 </select>
 <button onclick="loadCounters()" class="secondary">Atualizar balcões</button>
 </section>
+
 <section class="card">
 <h2>Atendimento atual</h2>
 <div id="current">---</div>
@@ -46,67 +49,133 @@ button:disabled{opacity:.5;cursor:wait}
 </div>
 </section>
 </main>
+
 <script>
-const API=window.UNIKO_API_URL||"";
+const API="https://uniko-filas-by-mr-production.up.railway.app";
+const ESTABLISHMENT_ID=2;
+
 let currentTicket=null;
+
+async function readResponse(response){
+ const text=await response.text();
+ let data={};
+
+ try{
+  data=text?JSON.parse(text):{};
+ }catch(e){
+  data={detail:text||"Resposta inválida do servidor."};
+ }
+
+ if(!response.ok){
+  throw new Error(data.detail||"Erro de comunicação com o servidor.");
+ }
+
+ return data;
+}
 
 async function loadCounters(){
  const select=document.getElementById("counter");
+
+ select.innerHTML='<option value="">A carregar balcões...</option>';
+
  try{
-  const response=await fetch(API+"/api/counters?establishment_id=1");
-  if(!response.ok)throw new Error();
-  const counters=await response.json();
+  const response=await fetch(
+   API+"/api/counters?establishment_id="+ESTABLISHMENT_ID
+  );
+
+  const counters=await readResponse(response);
+
   select.innerHTML='<option value="">Escolha o balcão</option>';
-  counters.forEach(c=>{
-   if(c.active){
-    const option=document.createElement("option");
-    option.value=c.id;
-    option.textContent=c.name+" ("+c.prefix+")";
-    select.appendChild(option);
-   }
+
+  const activeCounters=counters.filter(c=>c.active);
+
+  activeCounters.forEach(c=>{
+   const option=document.createElement("option");
+   option.value=c.id;
+   option.textContent=c.name+" ("+c.prefix+")";
+   select.appendChild(option);
   });
+
+  if(activeCounters.length===0){
+   select.innerHTML='<option value="">Não existem balcões disponíveis</option>';
+  }
+
  }catch(e){
-  select.innerHTML='<option value="">Não foi possível carregar os balcões</option>';
+  select.innerHTML='<option value="">Erro ao carregar balcões</option>';
+  document.getElementById("status").textContent=e.message;
  }
 }
 
 async function callNext(){
  const id=document.getElementById("counter").value;
+
  if(!id)return alert("Selecione primeiro um balcão.");
+
  try{
-  const response=await fetch(API+"/api/counters/"+id+"/call-next",{method:"POST"});
-  const data=await response.json();
-  if(!response.ok)throw new Error(data.detail);
-  if(!data.id){currentTicket=null;document.getElementById("current").textContent="---";document.getElementById("status").textContent=data.message;return;}
+  const response=await fetch(
+   API+"/api/counters/"+id+"/call-next",
+   {method:"POST"}
+  );
+
+  const data=await readResponse(response);
+
+  if(!data.id){
+   currentTicket=null;
+   document.getElementById("current").textContent="---";
+   document.getElementById("status").textContent=data.message||"Não existem senhas em espera.";
+   return;
+  }
+
   currentTicket=data.id;
   document.getElementById("current").textContent=data.ticket;
   document.getElementById("status").textContent="Balcão: "+data.counter;
- }catch(e){alert(e.message||"Erro ao chamar senha.");}
+
+ }catch(e){
+  alert(e.message||"Erro ao chamar senha.");
+ }
 }
 
 async function repeatTicket(){
  if(!currentTicket)return alert("Não existe senha em atendimento.");
+
  try{
-  const r=await fetch(API+"/api/tickets/"+currentTicket+"/repeat",{method:"POST"});
-  const d=await r.json();
-  if(!r.ok)throw new Error(d.detail);
-  document.getElementById("status").textContent="Chamada repetida · "+d.counter;
- }catch(e){alert(e.message||"Erro ao repetir chamada.");}
+  const response=await fetch(
+   API+"/api/tickets/"+currentTicket+"/repeat",
+   {method:"POST"}
+  );
+
+  const data=await readResponse(response);
+
+  document.getElementById("status").textContent=
+   "Chamada repetida · "+data.counter;
+
+ }catch(e){
+  alert(e.message||"Erro ao repetir chamada.");
+ }
 }
 
 async function finishTicket(){
  if(!currentTicket)return alert("Não existe senha em atendimento.");
+
  try{
-  const r=await fetch(API+"/api/tickets/"+currentTicket+"/finish",{method:"POST"});
-  const d=await r.json();
-  if(!r.ok)throw new Error(d.detail);
+  const response=await fetch(
+   API+"/api/tickets/"+currentTicket+"/finish",
+   {method:"POST"}
+  );
+
+  await readResponse(response);
+
   currentTicket=null;
   document.getElementById("current").textContent="---";
   document.getElementById("status").textContent="Atendimento terminado.";
- }catch(e){alert(e.message||"Erro ao terminar atendimento.");}
+
+ }catch(e){
+  alert(e.message||"Erro ao terminar atendimento.");
+ }
 }
 
 loadCounters();
 </script>
+
 </body>
 </html>
