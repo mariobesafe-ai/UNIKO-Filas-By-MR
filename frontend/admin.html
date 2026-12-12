@@ -5,115 +5,362 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>UNIKO Filas | Administração</title>
+
 <style>
 *{box-sizing:border-box}
-body{margin:0;font-family:Arial,sans-serif;background:#f1f5f1;color:#20392c}
-header{background:#174b35;color:white;padding:24px 5%}
+body{
+ margin:0;
+ font-family:Arial,sans-serif;
+ background:#f1f5f1;
+ color:#20392c;
+}
+header{
+ background:#174b35;
+ color:white;
+ padding:24px 5%;
+}
 header h1{margin:0}
 header small{color:#b9dfc5}
-main{max-width:1000px;margin:30px auto;padding:20px}
-.card{background:white;border-radius:16px;padding:24px;margin-bottom:20px;box-shadow:0 4px 18px #0000000c}
-input{width:100%;padding:14px;margin:8px 0 16px;border:1px solid #d5e0d7;border-radius:9px;font-size:16px}
-button{border:0;border-radius:10px;padding:13px 20px;background:#1d7549;color:white;font-size:16px;font-weight:bold;cursor:pointer}
-button.secondary{background:#e5f1e8;color:#205b3b}
-table{width:100%;border-collapse:collapse;margin-top:18px}
-td,th{text-align:left;padding:13px;border-bottom:1px solid #e6ece7}
+main{
+ max-width:1000px;
+ margin:30px auto;
+ padding:20px;
+}
+.card{
+ background:white;
+ border-radius:16px;
+ padding:24px;
+ margin-bottom:20px;
+ box-shadow:0 4px 18px #0000000c;
+}
+input{
+ width:100%;
+ padding:14px;
+ margin:8px 0 16px;
+ border:1px solid #d5e0d7;
+ border-radius:9px;
+ font-size:16px;
+}
+button{
+ border:0;
+ border-radius:10px;
+ padding:13px 20px;
+ background:#1d7549;
+ color:white;
+ font-size:16px;
+ font-weight:bold;
+ cursor:pointer;
+}
+button:disabled{opacity:.5;cursor:wait}
+button.secondary{
+ background:#e5f1e8;
+ color:#205b3b;
+}
+table{
+ width:100%;
+ border-collapse:collapse;
+ margin-top:18px;
+}
+td,th{
+ text-align:left;
+ padding:13px;
+ border-bottom:1px solid #e6ece7;
+}
 th{color:#477057}
-.tag{background:#e6f3e9;color:#276344;padding:5px 9px;border-radius:20px;font-size:12px}
+.tag{
+ background:#e6f3e9;
+ color:#276344;
+ padding:5px 9px;
+ border-radius:20px;
+ font-size:12px;
+}
 .message{margin-top:12px;color:#276344}
+.error{color:#b42318}
 </style>
 </head>
+
 <body>
+
 <header>
-<h1>UNIKO Filas</h1>
-<small>BY MR · PAINEL DE ADMINISTRAÇÃO</small>
+ <h1>UNIKO Filas</h1>
+ <small>BY MR · PAINEL DE ADMINISTRAÇÃO</small>
 </header>
+
 <main>
+
 <section class="card">
-<h2>Estabelecimento</h2>
-<label>Nome do estabelecimento</label>
-<input id="establishmentName" placeholder="Ex.: Minha Empresa">
-<button onclick="createEstablishment()">Criar estabelecimento</button>
-<p id="establishmentMessage" class="message"></p>
+ <h2>Estabelecimento</h2>
+
+ <label>Nome do estabelecimento</label>
+ <input id="establishmentName" placeholder="Ex.: Minha Empresa">
+
+ <button id="createEstablishmentButton" onclick="createEstablishment()">
+  Criar estabelecimento
+ </button>
+
+ <p id="establishmentMessage" class="message"></p>
 </section>
 
 <section class="card">
-<h2>Criar novo balcão</h2>
-<label>ID do estabelecimento</label>
-<input id="establishmentId" type="number" value="1">
-<label>Nome do balcão</label>
-<input id="counterName" placeholder="Ex.: Cosméticos">
-<label>Prefixo das senhas</label>
-<input id="counterPrefix" placeholder="Ex.: COS">
-<button onclick="createCounter()">Adicionar balcão</button>
-<p id="counterMessage" class="message"></p>
+ <h2>Criar novo balcão</h2>
+
+ <label>ID do estabelecimento</label>
+ <input id="establishmentId" type="number" value="1">
+
+ <label>Nome do balcão</label>
+ <input id="counterName" placeholder="Ex.: Cosméticos">
+
+ <label>Prefixo das senhas</label>
+ <input id="counterPrefix" placeholder="Ex.: COS">
+
+ <button id="createCounterButton" onclick="createCounter()">
+  Adicionar balcão
+ </button>
+
+ <p id="counterMessage" class="message"></p>
 </section>
 
 <section class="card">
-<h2>Balcões existentes</h2>
-<button class="secondary" onclick="loadCounters()">Atualizar lista</button>
-<table>
-<thead><tr><th>Balcão</th><th>Prefixo</th><th>Estado</th></tr></thead>
-<tbody id="counterList">
-<tr><td colspan="3">A carregar...</td></tr>
-</tbody>
-</table>
+ <h2>Balcões existentes</h2>
+
+ <button class="secondary" onclick="loadCounters()">
+  Atualizar lista
+ </button>
+
+ <table>
+  <thead>
+   <tr>
+    <th>Balcão</th>
+    <th>Prefixo</th>
+    <th>Estado</th>
+   </tr>
+  </thead>
+
+  <tbody id="counterList">
+   <tr>
+    <td colspan="3">A carregar...</td>
+   </tr>
+  </tbody>
+ </table>
 </section>
+
 </main>
-<script>
-const API=window.UNIKO_API_URL||"";
 
+<script>
+
+// LIGAÇÃO AO SERVIDOR RAILWAY
+const API = "https://uniko-filas-by-mr-production.up.railway.app";
+
+// Lê a resposta sem falhar quando o servidor devolve conteúdo vazio
+async function readResponse(response){
+ const text = await response.text();
+
+ let data = null;
+
+ if(text){
+  try{
+   data = JSON.parse(text);
+  }catch{
+   throw new Error("O servidor devolveu uma resposta inválida.");
+  }
+ }
+
+ if(!response.ok){
+  const detail = data?.detail;
+  throw new Error(
+   typeof detail === "string"
+    ? detail
+    : "Erro do servidor: " + response.status
+  );
+ }
+
+ return data;
+}
+
+// CRIAR ESTABELECIMENTO
 async function createEstablishment(){
- const name=document.getElementById("establishmentName").value.trim();
- if(!name)return alert("Indique o nome do estabelecimento.");
+
+ const name = document
+  .getElementById("establishmentName")
+  .value.trim();
+
+ const message = document.getElementById("establishmentMessage");
+ const button = document.getElementById("createEstablishmentButton");
+
+ if(!name){
+  alert("Indique o nome do estabelecimento.");
+  return;
+ }
+
+ button.disabled = true;
+ message.textContent = "";
+
  try{
-  const r=await fetch(API+"/api/establishments",{
+
+  const response = await fetch(API + "/api/establishments",{
    method:"POST",
    headers:{"Content-Type":"application/json"},
    body:JSON.stringify({name})
   });
-  const d=await r.json();
-  if(!r.ok)throw new Error(d.detail||"Erro ao criar.");
-  document.getElementById("establishmentId").value=d.id;
-  document.getElementById("establishmentMessage").textContent="Estabelecimento criado. ID: "+d.id;
- }catch(e){alert(e.message||"Servidor indisponível.");}
-}
 
-async function createCounter(){
- const establishment_id=Number(document.getElementById("establishmentId").value);
- const name=document.getElementById("counterName").value.trim();
- const prefix=document.getElementById("counterPrefix").value.trim().toUpperCase();
- if(!establishment_id||!name||!prefix)return alert("Preencha todos os campos.");
- try{
-  const r=await fetch(API+"/api/counters",{
-   method:"POST",
-   headers:{"Content-Type":"application/json"},
-   body:JSON.stringify({establishment_id,name,prefix})
-  });
-  const d=await r.json();
-  if(!r.ok)throw new Error(d.detail||"Erro ao criar balcão.");
-  document.getElementById("counterMessage").textContent="Balcão criado com sucesso.";
-  document.getElementById("counterName").value="";
-  document.getElementById("counterPrefix").value="";
+  const data = await readResponse(response);
+
+  if(!data || !data.id){
+   throw new Error("O estabelecimento foi criado, mas não foi devolvido um ID válido.");
+  }
+
+  document.getElementById("establishmentId").value = data.id;
+
+  message.textContent =
+   "Estabelecimento criado com sucesso! ID: " + data.id;
+
+  message.className = "message";
+
   loadCounters();
- }catch(e){alert(e.message||"Servidor indisponível.");}
-}
 
-async function loadCounters(){
- const id=document.getElementById("establishmentId").value||1;
- const list=document.getElementById("counterList");
- try{
-  const r=await fetch(API+"/api/counters?establishment_id="+id);
-  if(!r.ok)throw new Error();
-  const data=await r.json();
-  list.innerHTML=data.map(c=>
-   `<tr><td>${c.name}</td><td>${c.prefix}</td><td><span class="tag">${c.active?"Disponível":"Indisponível"}</span></td></tr>`
-  ).join("")||'<tr><td colspan="3">Ainda não existem balcões.</td></tr>';
- }catch(e){
-  list.innerHTML='<tr><td colspan="3">Não foi possível carregar os balcões.</td></tr>';
+ }catch(error){
+
+  message.textContent = error.message;
+  message.className = "message error";
+
+ }finally{
+
+  button.disabled = false;
+
  }
 }
+
+// CRIAR BALCÃO
+async function createCounter(){
+
+ const establishment_id = Number(
+  document.getElementById("establishmentId").value
+ );
+
+ const name = document
+  .getElementById("counterName")
+  .value.trim();
+
+ const prefix = document
+  .getElementById("counterPrefix")
+  .value.trim().toUpperCase();
+
+ const message = document.getElementById("counterMessage");
+ const button = document.getElementById("createCounterButton");
+
+ if(!establishment_id || !name || !prefix){
+  alert("Preencha todos os campos.");
+  return;
+ }
+
+ button.disabled = true;
+ message.textContent = "";
+
+ try{
+
+  const response = await fetch(API + "/api/counters",{
+   method:"POST",
+   headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({
+    establishment_id,
+    name,
+    prefix
+   })
+  });
+
+  await readResponse(response);
+
+  message.textContent = "Balcão criado com sucesso!";
+  message.className = "message";
+
+  document.getElementById("counterName").value = "";
+  document.getElementById("counterPrefix").value = "";
+
+  loadCounters();
+
+ }catch(error){
+
+  message.textContent = error.message;
+  message.className = "message error";
+
+ }finally{
+
+  button.disabled = false;
+
+ }
+}
+
+// CARREGAR BALCÕES
+async function loadCounters(){
+
+ const id = document.getElementById("establishmentId").value || 1;
+ const list = document.getElementById("counterList");
+
+ list.innerHTML =
+  '<tr><td colspan="3">A carregar...</td></tr>';
+
+ try{
+
+  const response = await fetch(
+   API + "/api/counters?establishment_id=" + encodeURIComponent(id)
+  );
+
+  const data = await readResponse(response);
+
+  if(!Array.isArray(data)){
+   throw new Error("Resposta inesperada do servidor.");
+  }
+
+  if(data.length === 0){
+   list.innerHTML =
+    '<tr><td colspan="3">Ainda não existem balcões.</td></tr>';
+   return;
+  }
+
+  list.innerHTML = "";
+
+  data.forEach(counter => {
+
+   const tr = document.createElement("tr");
+
+   const nameCell = document.createElement("td");
+   nameCell.textContent = counter.name || "";
+
+   const prefixCell = document.createElement("td");
+   prefixCell.textContent = counter.prefix || "";
+
+   const statusCell = document.createElement("td");
+   const tag = document.createElement("span");
+
+   tag.className = "tag";
+   tag.textContent = counter.active
+    ? "Disponível"
+    : "Indisponível";
+
+   statusCell.appendChild(tag);
+
+   tr.appendChild(nameCell);
+   tr.appendChild(prefixCell);
+   tr.appendChild(statusCell);
+
+   list.appendChild(tr);
+
+  });
+
+ }catch(error){
+
+  list.innerHTML =
+   '<tr><td colspan="3">Erro: ' +
+   error.message +
+   '</td></tr>';
+
+ }
+}
+
+// CARREGAR LISTA AO ABRIR
 loadCounters();
+
 </script>
+
 </body>
 </html>
