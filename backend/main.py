@@ -2,11 +2,14 @@
 from contextlib import asynccontextmanager
 from datetime import datetime
 
-from fastapi import FastAPI, Depends
+from fastapi import FastAPI, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
+from sqlalchemy import select
 
 from database import create_tables, get_db
+from models import Establishment, Counter, Ticket
 
 
 @asynccontextmanager
@@ -15,11 +18,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(
-    title="UNIKO Filas",
-    version="1.0.0",
-    lifespan=lifespan
-)
+app = FastAPI(title="UNIKO Filas", version="1.0.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -30,27 +29,163 @@ app.add_middleware(
 )
 
 
+class EstablishmentInput(BaseModel):
+    name: str
+
+
+class CounterInput(BaseModel):
+    establishment_id: int
+    name: str
+    prefix: str
+
+
+class TicketInput(BaseModel):
+    counter_id: int
+
+
 @app.get("/")
 def home():
-    return {
-        "system": "UNIKO Filas",
-        "brand": "By MR",
-        "status": "online"
-    }
+    return {"system": "UNIKO Filas", "brand": "By MR", "status": "online"}
 
 
 @app.get("/api/health")
 def health():
+    return {"status": "ok", "timestamp": datetime.utcnow().isoformat()}
+
+
+@app.post("/api/establishments")
+def create_establishment(data: EstablishmentInput, db: Session = Depends(get_db)):
+    item = Establishment(name=data.name)
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+    return {"id": item.id, "name": item.name}
+
+
+@app.post("/api/counters")
+def create_counter(data: CounterInput, db: Session = Depends(get_db)):
+    establishment = db.get(Establishment, data.establishment_id)
+    if not establishment:
+        raise HTTPException(status_code=404, detail="Estabelecimento não encontrado")
+
+    item = Counter(
+        establishment_id=data.establishment_id,
+        name=data.name,
+        prefix=data.prefix,
+        next_number=1
+    )
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+    return {"id": item.id, "name": item.name, "prefix": item.prefix}
+
+
+@app.get("/api/counters")
+def list_counters(establishment_id: int, db: Session = Depends(get_db)):
+    items = db.scalars(
+        select(Counter).where(Counter.establishment_id == establishment_id)
+    ).all()
+
+    return [
+        {
+            "id": item.id,
+            "name": item.name,
+            "prefix": item.prefix,
+            "active": item.active
+        }
+        for item in items
+    ]
+
+
+@app.post("/api/tickets")
+def issue_ticket(data: TicketInput, db: Session = Depends(get_db)):
+    counter = db.get(Counter, data.counter_id)
+
+    if not counter or not counter.active:
+        raise HTTPException(status_code=404, detail="Balcão indisponível")
+
+    number = counter.next_number
+    counter.next_number += 1
+
+    ticket = Ticket(
+        establishment_id=counter.establishment_id,
+        counter_id=counter.id,
+        number=number,
+        status="waiting"
+    )
+
+    db.add(ticket)
+    db.commit()
+    db.refresh(ticket)
+
     return {
-        "status": "ok",
-        "timestamp": datetime.utcnow().isoformat()
+        "id": ticket.id,
+        "ticket": f"{counter.prefix}{number:03d}",
+        "status": ticket.status
     }
 
 
-@app.get("/api/database")
-def database_status(db: Session = Depends(get_db)):
-    try:
-        db.execute(__import__("sqlalchemy").text("SELECT 1"))
-        return {"status": "connected"}
-    except Exception:
-        return {"status": "error"}
+@app.post("/api/counters/{counter_id}/call-next")
+def call_next(counter_id: int, db: Session = Depends(get_db)):
+    counter = db.get(Counter, counter_id)
+
+    if not counter or not counter.active:
+        raise HTTPException(status_code=404, detail="Balcão indisponível")
+
+    ticket = db.scalars(
+        select(Ticket)
+        .where(
+            Ticket.counter_id == counter_id,
+            Ticket.status == "waiting"
+        )
+        .order_by(Ticket.created_at, Ticket.id)
+        .limit(1)
+    ).first()
+
+    if not ticket:
+        return {"message": "Não existem senhas em espera"}
+
+    ticket.status = "called"
+    ticket.called_at = datetime.utcnow()
+    db.commit()
+
+    return {
+        "id": ticket.id,
+        "ticket": f"{counter.prefix}{ticket.number:03d}",
+        "counter": counter.name,
+        "status": ticket.status
+    }
+
+
+@app.post("/api/tickets/{ticket_id}/repeat")
+def repeat_ticket(ticket_id: int, db: Session = Depends(get_db)):
+    ticket = db.get(Ticket, ticket_id)
+
+    if not ticket or ticket.status != "called":
+        raise HTTPException(status_code=404, detail="Senha não encontrada ou não está chamada")
+
+    ticket.called_at = datetime.utcnow()
+    db.commit()
+
+    counter = db.get(Counter, ticket.counter_id)
+
+    return {
+        "ticket": f"{counter.prefix}{ticket.number:03d}",
+        "counter": counter.name,
+        "status": "called"
+    }
+
+
+@app.post("/api/tickets/{ticket_id}/finish")
+def finish_ticket(ticket_id: int, db: Session = Depends(get_db)):
+    ticket = db.get(Ticket, ticket_id)
+
+    if not ticket or ticket.status != "called":
+        raise HTTPException(status_code=404, detail="Senha não encontrada ou não está em atendimento")
+
+    ticket.status = "finished"
+    ticket.finished_at = datetime.utcnow()
+    db.commit()
+
+    return {"id": ticket.id, "status": "finished"}
+
