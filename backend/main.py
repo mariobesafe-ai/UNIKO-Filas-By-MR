@@ -1,4 +1,4 @@
-import os, secrets
+import os, secrets, hashlib, re
 from datetime import datetime, timedelta, timezone
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Depends, HTTPException, Header
@@ -75,6 +75,9 @@ class ManagerInput(BaseModel):
     password: str = Field(min_length=10, max_length=128)
 class TicketInput(BaseModel):
     counter_id: int
+class VirtualTicketInput(BaseModel):
+    counter_id: int
+    phone: str = Field(min_length=8, max_length=24)
 class ThemeInput(BaseModel):
     primary_color: str = Field(pattern=r"^#[0-9A-Fa-f]{6}$")
 
@@ -306,6 +309,66 @@ def public_issue_ticket(data:TicketInput,key:str,db:Session=Depends(get_db)):
     db.add(ticket); db.commit(); db.refresh(ticket)
     return {"id":ticket.id,"ticket":f"{counter.prefix}{number:03d}","status":ticket.status}
 
+@app.post("/api/public/virtual-tickets")
+def public_issue_virtual_ticket(data: VirtualTicketInput, key: str, db: Session = Depends(get_db)):
+    est = public_establishment(db, key)
+    counter = db.get(Counter, data.counter_id)
+    if not counter or not counter.active or counter.establishment_id != est.id:
+        raise HTTPException(404, "Balcão indisponível para este estabelecimento.")
+    digits = re.sub(r"\D", "", data.phone)
+    if len(digits) < 9 or len(digits) > 15:
+        raise HTTPException(400, "Indica um número de telemóvel válido.")
+    phone_hash = hashlib.sha256((est.public_key + ":" + digits).encode()).hexdigest()
+    active = db.scalar(select(Ticket).where(Ticket.establishment_id == est.id,
+        Ticket.phone_hash == phone_hash, Ticket.status.in_(["waiting", "called"])))
+    if active:
+        raise HTTPException(409, "Já tens uma senha ativa neste estabelecimento.")
+    number = counter.next_number
+    counter.next_number += 1
+    vtoken = secrets.token_urlsafe(32)
+    ptoken = secrets.token_urlsafe(32)
+    ticket = Ticket(establishment_id=est.id, counter_id=counter.id, number=number,
+        status="waiting", is_virtual=True, phone_hash=phone_hash,
+        virtual_token=vtoken, presence_token=ptoken, presence_confirmed=False)
+    db.add(ticket); db.commit(); db.refresh(ticket)
+    return {"ticket": f"{counter.prefix}{number:03d}", "virtual_token": vtoken,
+        "presence_url": "/presence.html?e=" + est.public_key,
+        "status": ticket.status}
+
+@app.get("/api/public/virtual-tickets/{token}")
+def public_virtual_ticket_status(token: str, db: Session = Depends(get_db)):
+    ticket = db.scalar(select(Ticket).where(Ticket.virtual_token == token))
+    if not ticket:
+        raise HTTPException(404, "Senha virtual não encontrada.")
+    counter = db.get(Counter, ticket.counter_id)
+    est = db.get(Establishment, ticket.establishment_id)
+    ahead = db.scalar(select(func.count(Ticket.id)).where(Ticket.counter_id == ticket.counter_id,
+        Ticket.status == "waiting", Ticket.created_at < ticket.created_at)) or 0
+    current = db.scalar(select(Ticket).where(Ticket.counter_id == ticket.counter_id,
+        Ticket.status == "called").order_by(Ticket.called_at.desc()).limit(1))
+    avg = db.scalar(select(func.avg(Ticket.finished_at - Ticket.called_at)).where(
+        Ticket.counter_id == ticket.counter_id, Ticket.finished_at.is_not(None),
+        Ticket.called_at.is_not(None)))
+    estimate = max(0, int(ahead * 5))
+    status = ticket.status
+    return {"establishment": est.name, "ticket": f"{counter.prefix}{ticket.number:03d}",
+        "counter": counter.name, "status": status, "people_ahead": ahead,
+        "estimated_minutes": estimate, "current": f"{counter.prefix}{current.number:03d}" if current else None,
+        "presence_confirmed": bool(ticket.presence_confirmed),
+        "called": status == "called", "message": "É a tua vez! Dirige-te ao balcão." if status == "called" else ("Presença confirmada." if ticket.presence_confirmed else "Acompanha a fila e confirma a presença ao chegar." )}
+
+@app.post("/api/public/presence")
+def public_confirm_presence(key: str, token: str, db: Session = Depends(get_db)):
+    est = public_establishment(db, key)
+    ticket = db.scalar(select(Ticket).where(Ticket.virtual_token == token,
+        Ticket.establishment_id == est.id, Ticket.status == "waiting"))
+    if not ticket:
+        raise HTTPException(404, "Código de presença inválido ou senha já chamada.")
+    ticket.presence_confirmed = True
+    db.commit()
+    return {"ok": True, "message": "Presença confirmada. Podes acompanhar a tua senha no telemóvel."}
+
+
 @app.get("/api/public/tv")
 def public_tv(key:str,db:Session=Depends(get_db)):
     est=public_establishment(db,key)
@@ -359,7 +422,12 @@ def public_staff_call_counter(counter_id: int, key: str, db: Session = Depends(g
     if not target or not target.active or target.establishment_id != own.establishment_id:
         raise HTTPException(403, "Este balcão não pertence ao mesmo estabelecimento ou está inativo.")
     t = db.scalars(select(Ticket).where(Ticket.counter_id == target.id, Ticket.status == "waiting").order_by(Ticket.created_at, Ticket.id).limit(1)).first()
-    if not t: return {"message": "Não existem senhas em espera neste balcão."}
+    while t and t.is_virtual and not t.presence_confirmed:
+        t.status = "not_attended"; t.finished_at = datetime.utcnow(); db.flush()
+        t = db.scalars(select(Ticket).where(Ticket.counter_id == target.id, Ticket.status == "waiting").order_by(Ticket.created_at, Ticket.id).limit(1)).first()
+    if not t:
+        db.commit()
+        return {"message": "Não existem senhas em espera com presença confirmada neste balcão."}
     t.status = "called"; t.called_at = datetime.utcnow(); db.commit()
     return ticket_label(t, target)
 
@@ -368,8 +436,13 @@ def public_staff_call_next(key: str, db: Session = Depends(get_db)):
     c = public_staff_counter(db, key)
     t = db.scalars(select(Ticket).where(Ticket.counter_id == c.id, Ticket.status == "waiting")
         .order_by(Ticket.created_at, Ticket.id).limit(1)).first()
+    while t and t.is_virtual and not t.presence_confirmed:
+        t.status = "not_attended"; t.finished_at = datetime.utcnow(); db.flush()
+        t = db.scalars(select(Ticket).where(Ticket.counter_id == c.id, Ticket.status == "waiting")
+            .order_by(Ticket.created_at, Ticket.id).limit(1)).first()
     if not t:
-        return {"message": "Não existem senhas em espera."}
+        db.commit()
+        return {"message": "Não existem senhas em espera com presença confirmada."}
     t.status = "called"; t.called_at = datetime.utcnow(); db.commit()
     return ticket_label(t, c)
 
@@ -398,7 +471,13 @@ def call_next(counter_id:int,user:User=Depends(require_manager),db:Session=Depen
     manager_establishment(user,c.establishment_id)
     t=db.scalars(select(Ticket).where(Ticket.counter_id==c.id,Ticket.status=="waiting")
         .order_by(Ticket.created_at,Ticket.id).limit(1)).first()
-    if not t: return {"message":"Não existem senhas em espera."}
+    while t and t.is_virtual and not t.presence_confirmed:
+        t.status="not_attended"; t.finished_at=datetime.utcnow(); db.flush()
+        t=db.scalars(select(Ticket).where(Ticket.counter_id==c.id,Ticket.status=="waiting")
+            .order_by(Ticket.created_at,Ticket.id).limit(1)).first()
+    if not t:
+        db.commit()
+        return {"message":"Não existem senhas em espera com presença confirmada."}
     t.status="called"; t.called_at=datetime.utcnow(); db.commit()
     return ticket_label(t,c)
 
