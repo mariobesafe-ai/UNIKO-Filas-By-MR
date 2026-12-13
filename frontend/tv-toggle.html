@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UNIKO Filas — Ecrã público</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;font-family:Arial,sans-serif;background:#10251b;color:white}
+header{height:7vh;min-height:42px;background:#174b35;border-bottom:2px solid #b5d5bd;display:flex;align-items:center;justify-content:space-between;padding:0 2.5vw}header h1{font-size:clamp(16px,2vw,26px);margin:0;letter-spacing:1px}header span{font-size:clamp(9px,1vw,13px);color:#c8dfce}
+main{height:88vh;display:grid;grid-template-columns:60% 40%;min-height:0}.video{background:#101512;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px}.video h2{font-size:clamp(20px,3vw,38px);color:#b9dfc5}.video p{color:#aab8af;font-size:clamp(11px,1.2vw,16px)}
+.soundbar{position:absolute;z-index:5;right:1.5vw;top:8vh}.soundbar button{border:0;border-radius:7px;padding:8px 12px;background:#fff;color:#174b35;font-weight:bold;cursor:pointer}.soundbar button.active{background:#bde8c9}.soundbar button:focus-visible{outline:3px solid #f4c542;outline-offset:2px}
+.calls{background:#f4f7f4;color:#20392c;padding:1.5vh 1.5vw;display:flex;flex-direction:column;overflow:hidden}.calls h2{font-size:clamp(13px,1.4vw,20px);margin:0 0 8px;color:#205b3b}.current{background:#168052;color:white;border-radius:11px;padding:1.4vh 10px;text-align:center;margin-bottom:1.4vh}.current small{font-size:clamp(8px,.9vw,12px);color:#d5f0df}#number{font-size:clamp(35px,4.5vw,62px);font-weight:bold;margin:5px}#counter{font-size:clamp(13px,1.5vw,20px)}.section{margin-bottom:1vh;min-height:0}.items{display:grid;gap:5px}.item{background:white;border:1px solid #e1e9e2;border-radius:7px;padding:6px 10px;display:flex;justify-content:space-between;font-size:clamp(11px,1vw,14px)}.item strong{color:#187344}.waiting{flex:1;min-height:0;overflow:hidden}footer{height:5vh;min-height:25px;background:#174b35;border-top:1px solid #2c684b;display:flex;align-items:center;justify-content:center;color:#c5dfce;font-size:clamp(9px,1vw,13px)}@media(max-width:650px){main{grid-template-columns:1fr}.video{display:none}}
+</style>
+</head>
+<body>
+<header><h1>UNIKO FILAS <span>· BY MR</span></h1><span id="est">A CARREGAR</span></header>
+<div class="soundbar"><button id="soundToggle" type="button" aria-pressed="false">Ativar som</button></div>
+<main>
+<section class="video"><div><h2>ÁREA DE TELEVISÃO</h2><p>Espaço reservado para conteúdo multimédia.</p></div></section>
+<section class="calls"><h2>ATENDIMENTO</h2><div class="current"><small>ÚLTIMA SENHA CHAMADA</small><div id="number">---</div><div id="counter">A aguardar chamadas</div></div><div class="section"><h2>CHAMADAS ANTERIORES</h2><div id="history" class="items"></div></div><div class="section waiting"><h2>EM ESPERA</h2><div id="waiting" class="items"></div></div></section>
+</main>
+<footer>Por favor, aguarde pela sua senha · UNIKO FILAS</footer>
+<script src="common.js"></script>
+<script>
+let soundEnabled = localStorage.getItem("unikoTvSoundEnabled") === "true";
+let audioContext = null;
+let lastCallSignature = null;
+let firstSuccessfulRefresh = true;
+
+function getAudioContext(){
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) throw new Error("Este navegador não suporta áudio Web Audio.");
+  if (!audioContext) audioContext = new AudioContextClass();
+  return audioContext;
+}
+
+async function playBeep(){
+  const ctx = getAudioContext();
+  if (ctx.state === "suspended") await ctx.resume();
+  const start = ctx.currentTime;
+  [0, 0.24].forEach((offset) => {
+    const oscillator = ctx.createOscillator();
+    const gain = ctx.createGain();
+    oscillator.type = "sine";
+    oscillator.frequency.setValueAtTime(880, start + offset);
+    gain.gain.setValueAtTime(0.0001, start + offset);
+    gain.gain.exponentialRampToValueAtTime(0.22, start + offset + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + offset + 0.16);
+    oscillator.connect(gain);
+    gain.connect(ctx.destination);
+    oscillator.start(start + offset);
+    oscillator.stop(start + offset + 0.18);
+  });
+}
+
+function speak(text){
+  if (!("speechSynthesis" in window)) return;
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = "pt-PT";
+  utterance.rate = 0.88;
+  utterance.pitch = 1;
+  const voices = window.speechSynthesis.getVoices();
+  const portugueseVoice = voices.find(v => /^pt-PT$/i.test(v.lang)) || voices.find(v => /^pt/i.test(v.lang));
+  if (portugueseVoice) utterance.voice = portugueseVoice;
+  window.speechSynthesis.speak(utterance);
+}
+
+function updateSoundButton(){
+  const button = document.getElementById("soundToggle");
+  button.textContent = soundEnabled ? "Desligar som" : "Ligar som";
+  button.classList.toggle("active", soundEnabled);
+  button.setAttribute("aria-pressed", String(soundEnabled));
+}
+
+async function toggleSound(){
+  const button = document.getElementById("soundToggle");
+
+  if (soundEnabled) {
+    soundEnabled = false;
+    localStorage.setItem("unikoTvSoundEnabled", "false");
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    if (audioContext && audioContext.state === "running") {
+      try { await audioContext.suspend(); } catch (error) { console.warn("Não foi possível suspender o áudio:", error); }
+    }
+    updateSoundButton();
+    return;
+  }
+
+  try {
+    const ctx = getAudioContext();
+    if (ctx.state === "suspended") await ctx.resume();
+    soundEnabled = true;
+    localStorage.setItem("unikoTvSoundEnabled", "true");
+    updateSoundButton();
+    await playBeep();
+    window.setTimeout(() => {
+      if (soundEnabled) speak("Som ativado. Teste de som do UNIKO Filas.");
+    }, 450);
+  } catch (error) {
+    soundEnabled = false;
+    localStorage.setItem("unikoTvSoundEnabled", "false");
+    updateSoundButton();
+    alert("Não foi possível ativar o som: " + error.message + ". Confirma o volume e a saída de áudio do computador.");
+  }
+}
+
+document.getElementById("soundToggle").addEventListener("click", toggleSound);
+updateSoundButton();
+
+async function refresh(){
+  if(!key()) throw Error("Link sem identificação do estabelecimento.");
+  const d = await api("/api/public/tv?key=" + encodeURIComponent(key()));
+  document.getElementById("est").textContent = d.establishment;
+  const ticket = d.current?.ticket || "---";
+  const counter = d.current?.counter || "Aguardamos chamadas";
+  document.getElementById("number").textContent = ticket;
+  document.getElementById("counter").textContent = counter;
+  document.getElementById("history").innerHTML = (d.history || []).map(x => `<div class="item"><strong>${x.ticket}</strong><span>${x.counter}</span></div>`).join("") || '<div class="item">Sem chamadas anteriores</div>';
+  document.getElementById("waiting").innerHTML = (d.waiting || []).slice(0,7).map(x => `<div class="item"><strong>${x.ticket}</strong><span>${x.counter}</span></div>`).join("") || '<div class="item">Sem senhas em espera</div>';
+
+  const signature = ticket === "---" ? null : `${ticket}|${counter}`;
+  if (firstSuccessfulRefresh) {
+    lastCallSignature = signature;
+    firstSuccessfulRefresh = false;
+  } else if (signature && signature !== lastCallSignature) {
+    lastCallSignature = signature;
+    if (soundEnabled) {
+      try {
+        await playBeep();
+        window.setTimeout(() => speak(`Senha ${ticket}. Dirija-se ao balcão ${counter}.`), 500);
+      } catch (error) {
+        console.warn("Não foi possível reproduzir o aviso sonoro:", error);
+      }
+    }
+  } else if (!signature) {
+    lastCallSignature = null;
+  }
+}
+
+applyThemeFromPublicKey();
+refresh().catch(e => document.getElementById("est").textContent = e.message);
+setInterval(() => refresh().catch(e => console.warn("Erro ao atualizar ecrã público:", e)), 3000);
+</script>
+</body>
+</html>
