@@ -1,58 +1,44 @@
-
 from datetime import datetime
-
-from sqlalchemy import (
-    Boolean,
-    DateTime,
-    ForeignKey,
-    Integer,
-    String,
-)
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
-
 
 class Base(DeclarativeBase):
     pass
 
-
 class Establishment(Base):
     __tablename__ = "establishments"
-
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     name: Mapped[str] = mapped_column(String(150), nullable=False)
-    primary_color: Mapped[str] = mapped_column(String(7), default="#174b35", nullable=False)
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    public_key: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False, default="")
 
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    name: Mapped[str] = mapped_column(String(150), nullable=False)
+    email: Mapped[str] = mapped_column(String(254), unique=True, index=True, nullable=False)
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    role: Mapped[str] = mapped_column(String(20), nullable=False, default="manager")
+    establishment_id: Mapped[int | None] = mapped_column(ForeignKey("establishments.id"), nullable=True, index=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
 
 class Counter(Base):
     __tablename__ = "counters"
-
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
-    establishment_id: Mapped[int] = mapped_column(
-        ForeignKey("establishments.id"), nullable=False, index=True
-    )
+    establishment_id: Mapped[int] = mapped_column(ForeignKey("establishments.id"), nullable=False, index=True)
     name: Mapped[str] = mapped_column(String(100), nullable=False)
     prefix: Mapped[str] = mapped_column(String(10), nullable=False)
     next_number: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
-
 class Ticket(Base):
     __tablename__ = "tickets"
-
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
-    establishment_id: Mapped[int] = mapped_column(
-        ForeignKey("establishments.id"), nullable=False, index=True
-    )
-    counter_id: Mapped[int] = mapped_column(
-        ForeignKey("counters.id"), nullable=False, index=True
-    )
+    establishment_id: Mapped[int] = mapped_column(ForeignKey("establishments.id"), nullable=False, index=True)
+    counter_id: Mapped[int] = mapped_column(ForeignKey("counters.id"), nullable=False, index=True)
     number: Mapped[int] = mapped_column(Integer, nullable=False)
-    status: Mapped[str] = mapped_column(
-        String(20), default="waiting", nullable=False, index=True
-    )
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.utcnow, nullable=False
-    )
+    status: Mapped[str] = mapped_column(String(20), default="waiting", nullable=False, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
     called_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

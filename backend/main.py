@@ -1,378 +1,272 @@
-
+import os, secrets
+from datetime import datetime, timedelta, timezone
 from contextlib import asynccontextmanager
-from datetime import datetime
-
-from fastapi import FastAPI, Depends, HTTPException
+from fastapi import FastAPI, Depends, HTTPException, Header
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.orm import Session
 from sqlalchemy import select
+import jwt
+from pwdlib import PasswordHash
 
-from database import create_tables, get_db
-from models import Establishment, Counter, Ticket
+from database import create_tables, get_db, SessionLocal
+from models import Establishment, Counter, Ticket, User
 
+JWT_SECRET = os.getenv("JWT_SECRET")
+if not JWT_SECRET:
+    raise RuntimeError("Configure JWT_SECRET no Railway antes de iniciar.")
+JWT_ALGORITHM = "HS256"
+TOKEN_HOURS = int(os.getenv("TOKEN_HOURS", "12"))
+password_hash = PasswordHash.recommended()
+
+def hash_password(value: str) -> str:
+    return password_hash.hash(value)
+
+def verify_password(value: str, hashed: str) -> bool:
+    try:
+        return password_hash.verify(value, hashed)
+    except Exception:
+        return False
+
+def token_for(user: User):
+    now = datetime.now(timezone.utc)
+    return jwt.encode({
+        "sub": str(user.id), "role": user.role,
+        "establishment_id": user.establishment_id,
+        "iat": now, "exp": now + timedelta(hours=TOKEN_HOURS)
+    }, JWT_SECRET, algorithm=JWT_ALGORITHM)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     create_tables()
+    # Cria o primeiro administrador apenas se ainda não existir.
+    email = os.getenv("SUPERADMIN_EMAIL", "").strip().lower()
+    password = os.getenv("SUPERADMIN_PASSWORD", "")
+    if email and password:
+        db = SessionLocal()
+        try:
+            existing = db.scalar(select(User).where(User.email == email))
+            if not existing:
+                db.add(User(name="Administrador UNIKO", email=email,
+                            password_hash=hash_password(password), role="superadmin"))
+                db.commit()
+        finally:
+            db.close()
     yield
 
+app = FastAPI(title="UNIKO Filas", version="2.0.0", lifespan=lifespan)
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=False,
+                   allow_methods=["*"], allow_headers=["*"])
 
-app = FastAPI(
-    title="UNIKO Filas",
-    version="1.1.0",
-    lifespan=lifespan
-)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-
+class LoginInput(BaseModel):
+    email: EmailStr
+    password: str
 class EstablishmentInput(BaseModel):
-    name: str
-
-
-class EstablishmentBrandingInput(BaseModel):
-    primary_color: str
-
-
-def validate_hex_color(value: str) -> str:
-    import re
-    if not re.fullmatch(r"#[0-9a-fA-F]{6}", value):
-        raise HTTPException(status_code=422, detail="A cor deve estar em formato HEX, por exemplo #174B35.")
-    return value.upper()
-
-
+    name: str = Field(min_length=2, max_length=150)
+    manager_name: str = Field(min_length=2, max_length=150)
+    email: EmailStr
+    password: str = Field(min_length=10, max_length=128)
 class CounterInput(BaseModel):
-    establishment_id: int
-    name: str
-    prefix: str
-
-
+    name: str = Field(min_length=1, max_length=100)
+    prefix: str = Field(min_length=1, max_length=10, pattern=r"^[A-Za-z0-9]+$")
+class ManagerInput(BaseModel):
+    name: str = Field(min_length=2, max_length=150)
+    email: EmailStr
+    password: str = Field(min_length=10, max_length=128)
 class TicketInput(BaseModel):
     counter_id: int
 
+def current_user(authorization: str | None = Header(default=None), db: Session = Depends(get_db)):
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(401, "Sessão não iniciada.")
+    try:
+        payload = jwt.decode(authorization.split(" ", 1)[1], JWT_SECRET, algorithms=[JWT_ALGORITHM])
+        user = db.get(User, int(payload["sub"]))
+    except Exception:
+        raise HTTPException(401, "Sessão inválida ou expirada.")
+    if not user or not user.active:
+        raise HTTPException(401, "Utilizador inativo.")
+    return user
+
+def require_superadmin(user: User = Depends(current_user)):
+    if user.role != "superadmin":
+        raise HTTPException(403, "Acesso reservado à administração geral.")
+    return user
+
+def require_manager(user: User = Depends(current_user)):
+    if user.role not in ("manager", "superadmin"):
+        raise HTTPException(403, "Sem permissões para esta operação.")
+    return user
+
+def manager_establishment(user: User, establishment_id: int):
+    if user.role != "superadmin" and user.establishment_id != establishment_id:
+        raise HTTPException(403, "Não tem acesso a este estabelecimento.")
+
+def public_establishment(db: Session, public_key: str):
+    est = db.scalar(select(Establishment).where(
+        Establishment.public_key == public_key, Establishment.active.is_(True)))
+    if not est:
+        raise HTTPException(404, "Estabelecimento não encontrado ou inativo.")
+    return est
+
+def ticket_label(ticket: Ticket, counter: Counter):
+    return {"id": ticket.id, "ticket": f"{counter.prefix}{ticket.number:03d}",
+            "counter": counter.name, "status": ticket.status,
+            "called_at": ticket.called_at.isoformat() if ticket.called_at else None}
 
 @app.get("/")
 def home():
-    return {
-        "system": "UNIKO Filas",
-        "brand": "By MR",
-        "status": "online"
-    }
-
-
+    return {"system":"UNIKO Filas","brand":"By MR","status":"online","version":"2.0.0"}
 @app.get("/api/health")
 def health():
-    return {
-        "status": "ok",
-        "timestamp": datetime.utcnow().isoformat()
-    }
+    return {"status":"ok","timestamp":datetime.utcnow().isoformat()}
+
+@app.post("/api/auth/login")
+def login(data: LoginInput, db: Session = Depends(get_db)):
+    user = db.scalar(select(User).where(User.email == data.email.lower()))
+    if not user or not user.active or not verify_password(data.password, user.password_hash):
+        raise HTTPException(401, "Email ou palavra-passe incorretos.")
+    return {"access_token":token_for(user),"token_type":"bearer",
+            "user":{"id":user.id,"name":user.name,"email":user.email,
+                    "role":user.role,"establishment_id":user.establishment_id}}
+
+@app.get("/api/auth/me")
+def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    est = db.get(Establishment, user.establishment_id) if user.establishment_id else None
+    return {"id":user.id,"name":user.name,"email":user.email,"role":user.role,
+            "establishment_id":user.establishment_id,
+            "establishment":est.name if est else None}
+
+@app.get("/api/admin/establishments")
+def list_establishments(user: User = Depends(require_superadmin), db: Session = Depends(get_db)):
+    items = db.scalars(select(Establishment).order_by(Establishment.id)).all()
+    result=[]
+    for e in items:
+        manager=db.scalar(select(User).where(User.establishment_id==e.id, User.role=="manager"))
+        result.append({"id":e.id,"name":e.name,"active":e.active,
+                       "public_key":e.public_key,"manager_email":manager.email if manager else None})
+    return result
+
+@app.post("/api/admin/establishments")
+def create_establishment(data: EstablishmentInput, user: User = Depends(require_superadmin),
+                         db: Session = Depends(get_db)):
+    if db.scalar(select(User).where(User.email==data.email.lower())):
+        raise HTTPException(409,"Este email já está associado a um utilizador.")
+    est=Establishment(name=data.name.strip(), public_key=secrets.token_urlsafe(24))
+    db.add(est); db.flush()
+    manager=User(name=data.manager_name.strip(),email=data.email.lower(),
+                 password_hash=hash_password(data.password),role="manager",establishment_id=est.id)
+    db.add(manager); db.commit(); db.refresh(est)
+    return {"id":est.id,"name":est.name,"active":est.active,"public_key":est.public_key,
+            "manager":{"name":manager.name,"email":manager.email}}
 
 
-@app.post("/api/establishments")
-def create_establishment(
-    data: EstablishmentInput,
-    db: Session = Depends(get_db)
-):
-    item = Establishment(name=data.name)
+@app.post("/api/admin/establishments/{establishment_id}/manager")
+def create_manager_for_existing(establishment_id:int, data:ManagerInput, user:User=Depends(require_superadmin), db:Session=Depends(get_db)):
+    payload=data.model_dump()
+    name=str(payload.get("name","")).strip()
+    email=str(payload.get("email","")).strip().lower()
+    password=str(payload.get("password",""))
+    if len(name)<2 or len(password)<10 or "@" not in email:
+        raise HTTPException(422,"Indique nome, email válido e palavra-passe com pelo menos 10 caracteres.")
+    est=db.get(Establishment,establishment_id)
+    if not est: raise HTTPException(404,"Estabelecimento não encontrado.")
+    if db.scalar(select(User).where(User.email==email)):
+        raise HTTPException(409,"Este email já está associado a um utilizador.")
+    manager=User(name=name,email=email,password_hash=hash_password(password),role="manager",establishment_id=est.id)
+    db.add(manager); db.commit()
+    return {"id":manager.id,"name":manager.name,"email":manager.email,"establishment_id":est.id}
 
-    db.add(item)
-    db.commit()
-    db.refresh(item)
+@app.patch("/api/admin/establishments/{establishment_id}")
+def update_establishment(establishment_id: int, active: bool,
+                         user: User = Depends(require_superadmin), db: Session = Depends(get_db)):
+    est=db.get(Establishment,establishment_id)
+    if not est: raise HTTPException(404,"Estabelecimento não encontrado.")
+    est.active=active; db.commit()
+    return {"id":est.id,"active":est.active}
 
-    return {
-        "id": item.id,
-        "name": item.name,
-        "active": item.active,
-        "primary_color": item.primary_color
-    }
-
-
-@app.get("/api/establishments/{establishment_id}")
-def get_establishment(establishment_id: int, db: Session = Depends(get_db)):
-    item = db.get(Establishment, establishment_id)
-    if not item:
-        raise HTTPException(status_code=404, detail="Estabelecimento não encontrado")
-    return {
-        "id": item.id,
-        "name": item.name,
-        "active": item.active,
-        "primary_color": item.primary_color
-    }
-
-
-@app.patch("/api/establishments/{establishment_id}/branding")
-def update_establishment_branding(
-    establishment_id: int,
-    data: EstablishmentBrandingInput,
-    db: Session = Depends(get_db)
-):
-    item = db.get(Establishment, establishment_id)
-    if not item:
-        raise HTTPException(status_code=404, detail="Estabelecimento não encontrado")
-    item.primary_color = validate_hex_color(data.primary_color)
-    db.commit()
-    db.refresh(item)
-    return {
-        "id": item.id,
-        "name": item.name,
-        "primary_color": item.primary_color
-    }
-
-
-@app.post("/api/counters")
-def create_counter(
-    data: CounterInput,
-    db: Session = Depends(get_db)
-):
-    establishment = db.get(Establishment, data.establishment_id)
-
-    if not establishment:
-        raise HTTPException(
-            status_code=404,
-            detail="Estabelecimento não encontrado"
-        )
-
-    item = Counter(
-        establishment_id=data.establishment_id,
-        name=data.name,
-        prefix=data.prefix,
-        next_number=1
-    )
-
-    db.add(item)
-    db.commit()
-    db.refresh(item)
-
-    return {
-        "id": item.id,
-        "name": item.name,
-        "prefix": item.prefix,
-        "active": item.active
-    }
-
+@app.get("/api/establishment")
+def get_my_establishment(user: User = Depends(require_manager), db: Session = Depends(get_db)):
+    if user.role=="superadmin": raise HTTPException(400,"Escolha um estabelecimento na administração geral.")
+    est=db.get(Establishment,user.establishment_id)
+    return {"id":est.id,"name":est.name,"public_key":est.public_key,"active":est.active}
 
 @app.get("/api/counters")
-def list_counters(
-    establishment_id: int,
-    db: Session = Depends(get_db)
-):
-    items = db.scalars(
-        select(Counter).where(
-            Counter.establishment_id == establishment_id
-        )
-    ).all()
+def list_counters(establishment_id: int, user: User = Depends(require_manager), db: Session = Depends(get_db)):
+    manager_establishment(user,establishment_id)
+    items=db.scalars(select(Counter).where(Counter.establishment_id==establishment_id).order_by(Counter.id)).all()
+    return [{"id":c.id,"name":c.name,"prefix":c.prefix,"active":c.active} for c in items]
 
-    return [
-        {
-            "id": item.id,
-            "name": item.name,
-            "prefix": item.prefix,
-            "active": item.active
-        }
-        for item in items
-    ]
+@app.post("/api/counters")
+def create_counter(data: CounterInput, user: User = Depends(require_manager), db: Session = Depends(get_db)):
+    if user.role=="superadmin": raise HTTPException(400,"A criação de balcões deve ser feita dentro da conta do estabelecimento.")
+    est=db.get(Establishment,user.establishment_id)
+    if not est or not est.active: raise HTTPException(403,"Estabelecimento inativo.")
+    item=Counter(establishment_id=est.id,name=data.name.strip(),prefix=data.prefix.upper(),next_number=1)
+    db.add(item); db.commit(); db.refresh(item)
+    return {"id":item.id,"name":item.name,"prefix":item.prefix,"active":item.active}
 
+@app.patch("/api/counters/{counter_id}")
+def set_counter(counter_id:int, active:bool, user:User=Depends(require_manager), db:Session=Depends(get_db)):
+    c=db.get(Counter,counter_id)
+    if not c: raise HTTPException(404,"Balcão não encontrado.")
+    manager_establishment(user,c.establishment_id); c.active=active; db.commit()
+    return {"id":c.id,"active":c.active}
 
-@app.post("/api/tickets")
-def issue_ticket(
-    data: TicketInput,
-    db: Session = Depends(get_db)
-):
-    counter = db.get(Counter, data.counter_id)
+# Rotas públicas: apenas a chave aleatória do estabelecimento identifica o espaço.
+@app.get("/api/public/counters")
+def public_counters(key:str, db:Session=Depends(get_db)):
+    est=public_establishment(db,key)
+    items=db.scalars(select(Counter).where(Counter.establishment_id==est.id,Counter.active.is_(True)).order_by(Counter.id)).all()
+    return {"establishment":est.name,"counters":[{"id":c.id,"name":c.name,"prefix":c.prefix} for c in items]}
 
-    if not counter or not counter.active:
-        raise HTTPException(
-            status_code=404,
-            detail="Balcão indisponível"
-        )
+@app.post("/api/public/tickets")
+def public_issue_ticket(data:TicketInput,key:str,db:Session=Depends(get_db)):
+    est=public_establishment(db,key)
+    counter=db.get(Counter,data.counter_id)
+    if not counter or not counter.active or counter.establishment_id!=est.id:
+        raise HTTPException(404,"Balcão indisponível para este estabelecimento.")
+    number=counter.next_number; counter.next_number+=1
+    ticket=Ticket(establishment_id=est.id,counter_id=counter.id,number=number,status="waiting")
+    db.add(ticket); db.commit(); db.refresh(ticket)
+    return {"id":ticket.id,"ticket":f"{counter.prefix}{number:03d}","status":ticket.status}
 
-    number = counter.next_number
-    counter.next_number += 1
+@app.get("/api/public/tv")
+def public_tv(key:str,db:Session=Depends(get_db)):
+    est=public_establishment(db,key)
+    latest=db.scalars(select(Ticket).where(Ticket.establishment_id==est.id,
+        Ticket.called_at.is_not(None),Ticket.status.in_(["called","finished"]))
+        .order_by(Ticket.called_at.desc(),Ticket.id.desc()).limit(6)).all()
+    waiting=db.scalars(select(Ticket).where(Ticket.establishment_id==est.id,Ticket.status=="waiting")
+        .order_by(Ticket.created_at,Ticket.id).limit(12)).all()
+    def fmt(t):
+        c=db.get(Counter,t.counter_id); return ticket_label(t,c)
+    return {"establishment":est.name,"current":fmt(latest[0]) if latest else None,
+            "history":[fmt(t) for t in latest[1:4]],"waiting":[fmt(t) for t in waiting]}
 
-    ticket = Ticket(
-        establishment_id=counter.establishment_id,
-        counter_id=counter.id,
-        number=number,
-        status="waiting"
-    )
+@app.post("/api/staff/counters/{counter_id}/call-next")
+def call_next(counter_id:int,user:User=Depends(require_manager),db:Session=Depends(get_db)):
+    c=db.get(Counter,counter_id)
+    if not c or not c.active: raise HTTPException(404,"Balcão indisponível.")
+    manager_establishment(user,c.establishment_id)
+    t=db.scalars(select(Ticket).where(Ticket.counter_id==c.id,Ticket.status=="waiting")
+        .order_by(Ticket.created_at,Ticket.id).limit(1)).first()
+    if not t: return {"message":"Não existem senhas em espera."}
+    t.status="called"; t.called_at=datetime.utcnow(); db.commit()
+    return ticket_label(t,c)
 
-    db.add(ticket)
-    db.commit()
-    db.refresh(ticket)
+@app.post("/api/staff/tickets/{ticket_id}/repeat")
+def repeat_ticket(ticket_id:int,user:User=Depends(require_manager),db:Session=Depends(get_db)):
+    t=db.get(Ticket,ticket_id)
+    if not t or t.status!="called": raise HTTPException(404,"Senha não encontrada ou não está em atendimento.")
+    manager_establishment(user,t.establishment_id)
+    t.called_at=datetime.utcnow(); db.commit()
+    return ticket_label(t,db.get(Counter,t.counter_id))
 
-    return {
-        "id": ticket.id,
-        "ticket": f"{counter.prefix}{number:03d}",
-        "status": ticket.status
-    }
-
-
-@app.post("/api/counters/{counter_id}/call-next")
-def call_next(
-    counter_id: int,
-    db: Session = Depends(get_db)
-):
-    counter = db.get(Counter, counter_id)
-
-    if not counter or not counter.active:
-        raise HTTPException(
-            status_code=404,
-            detail="Balcão indisponível"
-        )
-
-    ticket = db.scalars(
-        select(Ticket)
-        .where(
-            Ticket.counter_id == counter_id,
-            Ticket.status == "waiting"
-        )
-        .order_by(Ticket.created_at, Ticket.id)
-        .limit(1)
-    ).first()
-
-    if not ticket:
-        return {"message": "Não existem senhas em espera"}
-
-    ticket.status = "called"
-    ticket.called_at = datetime.utcnow()
-
-    db.commit()
-
-    return {
-        "id": ticket.id,
-        "ticket": f"{counter.prefix}{ticket.number:03d}",
-        "counter": counter.name,
-        "status": ticket.status
-    }
-
-
-@app.post("/api/tickets/{ticket_id}/repeat")
-def repeat_ticket(
-    ticket_id: int,
-    db: Session = Depends(get_db)
-):
-    ticket = db.get(Ticket, ticket_id)
-
-    if not ticket or ticket.status != "called":
-        raise HTTPException(
-            status_code=404,
-            detail="Senha não encontrada ou não está chamada"
-        )
-
-    ticket.called_at = datetime.utcnow()
-    db.commit()
-
-    counter = db.get(Counter, ticket.counter_id)
-
-    return {
-        "ticket": f"{counter.prefix}{ticket.number:03d}",
-        "counter": counter.name,
-        "status": "called"
-    }
-
-
-@app.post("/api/tickets/{ticket_id}/finish")
-def finish_ticket(
-    ticket_id: int,
-    db: Session = Depends(get_db)
-):
-    ticket = db.get(Ticket, ticket_id)
-
-    if not ticket or ticket.status != "called":
-        raise HTTPException(
-            status_code=404,
-            detail="Senha não encontrada ou não está em atendimento"
-        )
-
-    ticket.status = "finished"
-    ticket.finished_at = datetime.utcnow()
-
-    db.commit()
-
-    return {
-        "id": ticket.id,
-        "status": "finished"
-    }
-
-
-@app.get("/api/tv")
-def tv_data(
-    establishment_id: int = 2,
-    db: Session = Depends(get_db)
-):
-    establishment = db.get(Establishment, establishment_id)
-
-    if not establishment:
-        raise HTTPException(
-            status_code=404,
-            detail="Estabelecimento não encontrado"
-        )
-
-    def format_ticket(ticket):
-        counter = db.get(Counter, ticket.counter_id)
-
-        return {
-            "id": ticket.id,
-            "ticket": f"{counter.prefix}{ticket.number:03d}",
-            "counter": counter.name,
-            "status": ticket.status,
-            "called_at": (
-                ticket.called_at.isoformat()
-                if ticket.called_at else None
-            )
-        }
-
-    # Última senha chamada, incluindo a última já terminada
-    latest_tickets = db.scalars(
-        select(Ticket)
-        .where(
-            Ticket.establishment_id == establishment_id,
-            Ticket.called_at.is_not(None),
-            Ticket.status.in_(["called", "finished"])
-        )
-        .order_by(
-            Ticket.called_at.desc(),
-            Ticket.id.desc()
-        )
-        .limit(6)
-    ).all()
-
-    current = (
-        format_ticket(latest_tickets[0])
-        if latest_tickets else None
-    )
-
-    previous = [
-        format_ticket(ticket)
-        for ticket in latest_tickets[1:]
-    ]
-
-    # Senhas ainda à espera
-    waiting_tickets = db.scalars(
-        select(Ticket)
-        .where(
-            Ticket.establishment_id == establishment_id,
-            Ticket.status == "waiting"
-        )
-        .order_by(Ticket.created_at, Ticket.id)
-    ).all()
-
-    waiting = [
-        format_ticket(ticket)
-        for ticket in waiting_tickets
-    ]
-
-    return {
-        "establishment": establishment.name,
-        "primary_color": establishment.primary_color,
-        "current": current,
-        "previous": previous,
-        "waiting": waiting
-    }
+@app.post("/api/staff/tickets/{ticket_id}/finish")
+def finish_ticket(ticket_id:int,user:User=Depends(require_manager),db:Session=Depends(get_db)):
+    t=db.get(Ticket,ticket_id)
+    if not t or t.status!="called": raise HTTPException(404,"Senha não encontrada ou não está em atendimento.")
+    manager_establishment(user,t.establishment_id)
+    t.status="finished"; t.finished_at=datetime.utcnow(); db.commit()
+    return {"id":t.id,"status":"finished"}
