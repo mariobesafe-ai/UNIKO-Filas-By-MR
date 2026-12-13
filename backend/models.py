@@ -44,8 +44,3 @@ class Ticket(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
     called_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    is_virtual: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-    phone_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
-    virtual_token: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True, index=True)
-    presence_token: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True, index=True)
-    presence_confirmed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
