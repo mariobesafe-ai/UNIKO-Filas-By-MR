@@ -34,6 +34,15 @@ def create_tables():
             conn.execute(text("UPDATE counters SET staff_key = :key WHERE id = :id"),
                          {"key": secrets.token_urlsafe(24), "id": row[0]})
         conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_counters_staff_key ON counters (staff_key)"))
+        # Campos aditivos da Senha Virtual; preserva os registos existentes.
+        conn.execute(text("ALTER TABLE tickets ADD COLUMN IF NOT EXISTS is_virtual BOOLEAN NOT NULL DEFAULT FALSE"))
+        conn.execute(text("ALTER TABLE tickets ADD COLUMN IF NOT EXISTS phone_hash VARCHAR(64)"))
+        conn.execute(text("ALTER TABLE tickets ADD COLUMN IF NOT EXISTS virtual_token VARCHAR(64)"))
+        conn.execute(text("ALTER TABLE tickets ADD COLUMN IF NOT EXISTS presence_token VARCHAR(64)"))
+        conn.execute(text("ALTER TABLE tickets ADD COLUMN IF NOT EXISTS presence_confirmed BOOLEAN NOT NULL DEFAULT FALSE"))
+        conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_tickets_virtual_token ON tickets (virtual_token)"))
+        conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_tickets_presence_token ON tickets (presence_token)"))
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_tickets_phone_hash ON tickets (phone_hash)"))
 
 def get_db():
     db = SessionLocal()
