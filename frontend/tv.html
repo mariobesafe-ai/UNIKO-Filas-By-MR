@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>UNIKO Filas | Ecrã Público</title>
 <style>
+:root{--brand:#174b35;--brand-strong:#1d7549;--brand-text:#205b3b;--brand-soft:#b9dfc5;--brand-pale:#e6f3e9;}
 *{box-sizing:border-box}
 html,body{margin:0;width:100%;height:100%;overflow:hidden}
 body{
@@ -18,7 +19,7 @@ body{
 header{
  height:9vh;
  min-height:55px;
- background:#174b35;
+ background:var(--brand);
  display:flex;
  align-items:center;
  justify-content:space-between;
@@ -26,7 +27,7 @@ header{
  flex-shrink:0;
 }
 header h1{font-size:clamp(20px,2.5vw,34px);margin:0}
-header span{color:#b9dfc5;font-size:clamp(10px,1.2vw,16px)}
+header span{color:var(--brand-soft);font-size:clamp(10px,1.2vw,16px)}
 main{
  flex:1;
  min-height:0;
@@ -41,7 +42,7 @@ main{
  text-align:center;
  padding:20px;
 }
-.video-area h2{font-size:clamp(22px,3vw,40px);color:#b9dfc5}
+.video-area h2{font-size:clamp(22px,3vw,40px);color:var(--brand-soft)}
 .video-area p{color:#aab8af;font-size:clamp(12px,1.3vw,17px)}
 .calls{
  background:#f4f7f4;
@@ -55,10 +56,10 @@ main{
 .calls h2{
  margin:0 0 10px;
  font-size:clamp(15px,1.7vw,23px);
- color:#205b3b;
+ color:var(--brand-text);
 }
 .current{
- background:#168052;
+ background:var(--brand-strong);
  color:white;
  border-radius:14px;
  padding:2vh 10px;
@@ -84,13 +85,13 @@ main{
  align-items:center;
  font-size:clamp(12px,1.2vw,16px);
 }
-.item strong{color:#187344;font-size:clamp(14px,1.5vw,19px)}
+.item strong{color:var(--brand-strong);font-size:clamp(14px,1.5vw,19px)}
 .empty{font-size:13px;color:#718078;padding:8px}
 .waiting-section{flex:1;min-height:0;overflow:hidden}
 footer{
  height:6vh;
  min-height:35px;
- background:#174b35;
+ background:var(--brand);
  display:flex;
  align-items:center;
  justify-content:center;
@@ -151,7 +152,8 @@ const API="https://uniko-filas-by-mr-production.up.railway.app";
 
 async function refresh(){
  try{
-  const r=await fetch(API+"/api/tv");
+  const id=Number(new URLSearchParams(location.search).get("establishment_id")||1);
+  const r=await fetch(API+"/api/tv?establishment_id="+id);
   if(!r.ok)throw new Error("Erro no servidor");
   const data=await r.json();
 
@@ -181,6 +183,27 @@ async function refresh(){
 
 refresh();
 setInterval(refresh,3000);
+</script>
+
+<script>
+const UNIKO_API="https://uniko-filas-by-mr-production.up.railway.app";
+const UNIKO_ESTABLISHMENT_ID=Number(new URLSearchParams(location.search).get("establishment_id")||1);
+async function applyEstablishmentTheme(){
+ try{
+  const r=await fetch(UNIKO_API+"/api/establishments/"+UNIKO_ESTABLISHMENT_ID);
+  if(!r.ok)return;
+  const establishment=await r.json();
+  const color=establishment.primary_color||"#174B35";
+  document.documentElement.style.setProperty("--brand",color);
+  document.documentElement.style.setProperty("--brand-strong",color);
+  document.documentElement.style.setProperty("--brand-text",color);
+  document.documentElement.style.setProperty("--brand-soft",color);
+  document.documentElement.style.setProperty("--brand-pale",color+"22");
+  const name=document.querySelector("header h1");
+  if(name && establishment.name) name.textContent=establishment.name;
+ }catch(e){console.warn("Não foi possível carregar a identidade visual.",e);}
+}
+applyEstablishmentTheme();
 </script>
 </body>
 </html>

@@ -102,6 +102,41 @@ th{color:#477057}
 </section>
 
 <section class="card">
+ <h2>Identidade visual do estabelecimento</h2>
+ <p>Escolha uma cor ou introduza os valores exatos da marca do cliente.</p>
+ <label>ID do estabelecimento</label>
+ <input id="brandingEstablishmentId" type="number" min="1" placeholder="ID devolvido ao criar o estabelecimento">
+ <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px">
+  <div>
+   <label>Seletor de cor</label>
+   <input id="brandPicker" type="color" value="#174b35" style="height:54px;padding:4px">
+  </div>
+  <div>
+   <label>Valor HEX</label>
+   <input id="brandHex" value="#174B35" maxlength="7" placeholder="#174B35">
+  </div>
+  <div>
+   <label>Vermelho (R)</label>
+   <input id="brandR" type="number" min="0" max="255" value="23">
+  </div>
+  <div>
+   <label>Verde (G)</label>
+   <input id="brandG" type="number" min="0" max="255" value="75">
+  </div>
+  <div>
+   <label>Azul (B)</label>
+   <input id="brandB" type="number" min="0" max="255" value="53">
+  </div>
+ </div>
+ <div style="display:flex;align-items:center;gap:12px;margin:8px 0 16px">
+  <span id="brandPreview" style="display:inline-block;width:42px;height:42px;border-radius:10px;background:#174b35;border:1px solid #ddd"></span>
+  <span id="brandRgbLabel">RGB(23, 75, 53)</span>
+ </div>
+ <button onclick="saveBranding()">Guardar cor do estabelecimento</button>
+ <p id="brandingMessage" class="message"></p>
+</section>
+
+<section class="card">
  <h2>Criar novo balcão</h2>
 
  <label>ID do estabelecimento</label>
@@ -210,6 +245,7 @@ async function createEstablishment(){
   }
 
   document.getElementById("establishmentId").value = data.id;
+  document.getElementById("brandingEstablishmentId").value = data.id;
 
   message.textContent =
    "Estabelecimento criado com sucesso! ID: " + data.id;
@@ -357,6 +393,67 @@ async function loadCounters(){
  }
 }
 
+// CORES: HEX, RGB e seletor visual sincronizados
+const picker = document.getElementById("brandPicker");
+const hexInput = document.getElementById("brandHex");
+const rgbInputs = ["brandR","brandG","brandB"].map(id=>document.getElementById(id));
+
+function validHex(value){ return /^#[0-9a-fA-F]{6}$/.test(value); }
+function syncColor(hex){
+ if(!validHex(hex)) return;
+ hex=hex.toUpperCase();
+ picker.value=hex;
+ hexInput.value=hex;
+ const values=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
+ rgbInputs.forEach((el,i)=>el.value=values[i]);
+ document.getElementById("brandPreview").style.background=hex;
+ document.getElementById("brandRgbLabel").textContent=`RGB(${values.join(", ")})`;
+}
+picker.addEventListener("input",()=>syncColor(picker.value));
+hexInput.addEventListener("input",()=>{if(validHex(hexInput.value))syncColor(hexInput.value)});
+rgbInputs.forEach(el=>el.addEventListener("input",()=>{
+ const values=rgbInputs.map(x=>Math.max(0,Math.min(255,Number(x.value)||0)));
+ syncColor("#"+values.map(v=>v.toString(16).padStart(2,"0")).join(""));
+}));
+
+async function loadBranding(){
+ const id=Number(document.getElementById("brandingEstablishmentId").value);
+ if(!id)return;
+ const msg=document.getElementById("brandingMessage");
+ try{
+  const data=await readResponse(await fetch(API+"/api/establishments/"+id));
+  syncColor(data.primary_color||"#174B35");
+  msg.textContent="A carregar a cor atual de "+data.name+".";
+  msg.className="message";
+ }catch(error){
+  msg.textContent=error.message;
+  msg.className="message error";
+ }
+}
+document.getElementById("brandingEstablishmentId").addEventListener("change",loadBranding);
+
+async function saveBranding(){
+ const id=Number(document.getElementById("brandingEstablishmentId").value);
+ const color=hexInput.value.trim();
+ const msg=document.getElementById("brandingMessage");
+ if(!id){msg.textContent="Indique o ID do estabelecimento.";msg.className="message error";return;}
+ if(!validHex(color)){msg.textContent="Introduza uma cor HEX válida, por exemplo #FF6600.";msg.className="message error";return;}
+ try{
+  const response=await fetch(API+"/api/establishments/"+id+"/branding",{
+   method:"PATCH",
+   headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({primary_color:color})
+  });
+  const data=await readResponse(response);
+  msg.textContent="Cor guardada para "+data.name+": "+data.primary_color;
+  msg.className="message";
+ }catch(error){
+  msg.textContent=error.message;
+  msg.className="message error";
+ }
+}
+
+syncColor("#174B35");
 // CARREGAR LISTA AO ABRIR
 loadCounters();
 

@@ -6,18 +6,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>UNIKO Filas | Funcionários</title>
 <style>
+:root{--brand:#174b35;--brand-strong:#1d7549;--brand-text:#205b3b;--brand-soft:#b9dfc5;--brand-pale:#e6f3e9;}
 *{box-sizing:border-box}
 body{margin:0;font-family:Arial,sans-serif;background:#f1f5f1;color:#20392c}
-header{background:#174b35;color:white;padding:22px 5%}
+header{background:var(--brand);color:white;padding:22px 5%}
 header h1{margin:0}
-header small{color:#b9dfc5}
+header small{color:var(--brand-soft)}
 main{max-width:900px;margin:35px auto;padding:20px}
 .card{background:white;border-radius:18px;padding:25px;margin-bottom:20px;box-shadow:0 4px 18px #0000000c}
 select{width:100%;padding:15px;border:1px solid #d5e0d7;border-radius:10px;font-size:17px}
-button{border:0;border-radius:12px;padding:16px 22px;background:#1d7549;color:white;font-size:17px;font-weight:bold;cursor:pointer;margin:6px}
-button.secondary{background:#e5f1e8;color:#205b3b}
+button{border:0;border-radius:12px;padding:16px 22px;background:var(--brand-strong);color:white;font-size:17px;font-weight:bold;cursor:pointer;margin:6px}
+button.secondary{background:var(--brand-pale);color:var(--brand-text)}
 button:disabled{opacity:.5;cursor:wait}
-#current{text-align:center;font-size:65px;font-weight:bold;color:#187344;margin:20px}
+#current{text-align:center;font-size:65px;font-weight:bold;color:var(--brand-strong);margin:20px}
 #status{text-align:center;color:#718078}
 .actions{text-align:center}
 </style>
@@ -52,7 +53,7 @@ button:disabled{opacity:.5;cursor:wait}
 
 <script>
 const API="https://uniko-filas-by-mr-production.up.railway.app";
-const ESTABLISHMENT_ID=2;
+const ESTABLISHMENT_ID=Number(new URLSearchParams(location.search).get('establishment_id')||1);
 
 let currentTicket=null;
 
@@ -177,5 +178,26 @@ async function finishTicket(){
 loadCounters();
 </script>
 
+
+<script>
+const UNIKO_API="https://uniko-filas-by-mr-production.up.railway.app";
+const UNIKO_ESTABLISHMENT_ID=Number(new URLSearchParams(location.search).get("establishment_id")||1);
+async function applyEstablishmentTheme(){
+ try{
+  const r=await fetch(UNIKO_API+"/api/establishments/"+UNIKO_ESTABLISHMENT_ID);
+  if(!r.ok)return;
+  const establishment=await r.json();
+  const color=establishment.primary_color||"#174B35";
+  document.documentElement.style.setProperty("--brand",color);
+  document.documentElement.style.setProperty("--brand-strong",color);
+  document.documentElement.style.setProperty("--brand-text",color);
+  document.documentElement.style.setProperty("--brand-soft",color);
+  document.documentElement.style.setProperty("--brand-pale",color+"22");
+  const name=document.querySelector("header h1");
+  if(name && establishment.name) name.textContent=establishment.name;
+ }catch(e){console.warn("Não foi possível carregar a identidade visual.",e);}
+}
+applyEstablishmentTheme();
+</script>
 </body>
 </html>

@@ -7,6 +7,7 @@
 <title>UNIKO Filas — By MR</title>
 
 <style>
+:root{--brand:#174b35;--brand-strong:#1d7549;--brand-text:#205b3b;--brand-soft:#b9dfc5;--brand-pale:#e6f3e9;}
 *{box-sizing:border-box}
 
 body{
@@ -17,13 +18,13 @@ body{
 }
 
 header{
-    background:#174b35;
+    background:var(--brand);
     color:white;
     padding:22px 5%;
 }
 
 header h1{margin:0;font-size:25px}
-header span{color:#a9d8b8;font-size:13px}
+header span{color:var(--brand-soft);font-size:13px}
 
 main{
     max-width:1100px;
@@ -57,17 +58,17 @@ main{
     box-shadow:0 9px 25px #173b2520;
 }
 
-.panel h3{margin-top:0;color:#245c40}
+.panel h3{margin-top:0;color:var(--brand-text)}
 .panel p{color:#718078;line-height:1.5}
 .panel .open{
-    color:#187344;
+    color:var(--brand-strong);
     font-weight:bold;
     font-size:14px;
 }
 
 .tag{
     display:inline-block;
-    background:#e6f3e9;
+    background:var(--brand-pale);
     color:#276344;
     padding:6px 10px;
     border-radius:20px;
@@ -130,5 +131,30 @@ footer{
 
 <footer>UNIKO Filas — By MR · 2026</footer>
 
+
+<script>
+const landingId=new URLSearchParams(location.search).get("establishment_id")||"1";
+document.querySelectorAll(".panel").forEach(a=>{
+ const u=new URL(a.href,location.href);u.searchParams.set("establishment_id",landingId);a.href=u.toString();
+});
+const UNIKO_API="https://uniko-filas-by-mr-production.up.railway.app";
+const UNIKO_ESTABLISHMENT_ID=Number(new URLSearchParams(location.search).get("establishment_id")||1);
+async function applyEstablishmentTheme(){
+ try{
+  const r=await fetch(UNIKO_API+"/api/establishments/"+UNIKO_ESTABLISHMENT_ID);
+  if(!r.ok)return;
+  const establishment=await r.json();
+  const color=establishment.primary_color||"#174B35";
+  document.documentElement.style.setProperty("--brand",color);
+  document.documentElement.style.setProperty("--brand-strong",color);
+  document.documentElement.style.setProperty("--brand-text",color);
+  document.documentElement.style.setProperty("--brand-soft",color);
+  document.documentElement.style.setProperty("--brand-pale",color+"22");
+  const name=document.querySelector("header h1");
+  if(name && establishment.name) name.textContent=establishment.name;
+ }catch(e){console.warn("Não foi possível carregar a identidade visual.",e);}
+}
+applyEstablishmentTheme();
+</script>
 </body>
 </html>
