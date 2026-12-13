@@ -1,160 +1,19 @@
-
-<!DOCTYPE html>
-<html lang="pt-PT">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>UNIKO Filas — By MR</title>
-
-<style>
-:root{--brand:#174b35;--brand-strong:#1d7549;--brand-text:#205b3b;--brand-soft:#b9dfc5;--brand-pale:#e6f3e9;}
-*{box-sizing:border-box}
-
-body{
-    margin:0;
-    font-family:Arial,sans-serif;
-    background:#f3f6f2;
-    color:#20352b;
-}
-
-header{
-    background:var(--brand);
-    color:white;
-    padding:22px 5%;
-}
-
-header h1{margin:0;font-size:25px}
-header span{color:var(--brand-soft);font-size:13px}
-
-main{
-    max-width:1100px;
-    margin:35px auto;
-    padding:20px;
-}
-
-.intro{margin-bottom:28px}
-.intro h2{font-size:28px;margin-bottom:8px}
-.intro p{color:#718078}
-
-.panels{
-    display:grid;
-    grid-template-columns:repeat(auto-fit,minmax(230px,1fr));
-    gap:18px;
-}
-
-.panel{
-    display:block;
-    text-decoration:none;
-    background:white;
-    border-radius:16px;
-    padding:25px;
-    box-shadow:0 5px 20px #173b2510;
-    border:1px solid #e5ece6;
-    transition:transform .2s,box-shadow .2s;
-}
-
-.panel:hover{
-    transform:translateY(-5px);
-    box-shadow:0 9px 25px #173b2520;
-}
-
-.panel h3{margin-top:0;color:var(--brand-text)}
-.panel p{color:#718078;line-height:1.5}
-.panel .open{
-    color:var(--brand-strong);
-    font-weight:bold;
-    font-size:14px;
-}
-
-.tag{
-    display:inline-block;
-    background:var(--brand-pale);
-    color:#276344;
-    padding:6px 10px;
-    border-radius:20px;
-    font-size:12px;
-}
-
-footer{
-    text-align:center;
-    color:#87938b;
-    padding:35px;
-    font-size:12px;
-}
-</style>
-</head>
-
-<body>
-
-<header>
-    <h1>UNIKO Filas</h1>
-    <span>BY MR · GESTÃO INTELIGENTE DE FILAS</span>
-</header>
-
-<main>
-
-    <section class="intro">
-        <span class="tag">PLATAFORMA DE GESTÃO</span>
-        <h2>Bem-vindo ao UNIKO Filas</h2>
-        <p>Uma nova forma de organizar o atendimento e gerir filas de espera.</p>
-    </section>
-
-    <section class="panels">
-
-        <a class="panel" href="kiosk.html">
-            <h3>Quiosque</h3>
-            <p>Emissão de senhas para os clientes escolherem o serviço pretendido.</p>
-            <span class="open">Abrir quiosque →</span>
-        </a>
-
-        <a class="panel" href="staff.html">
-            <h3>Painel de Funcionários</h3>
-            <p>Gestão de balcões e chamada da próxima senha.</p>
-            <span class="open">Abrir painel →</span>
-        </a>
-
-        <a class="panel" href="tv.html">
-            <h3>Ecrã Público</h3>
-            <p>Visualização das chamadas e dos postos de atendimento.</p>
-            <span class="open">Abrir ecrã público →</span>
-        </a>
-
-        <a class="panel" href="admin.html">
-            <h3>Administração</h3>
-            <p>Configuração de serviços, balcões e funcionários.</p>
-            <span class="open">Abrir administração →</span>
-        </a>
-
-    </section>
-
-</main>
-
-<footer>UNIKO Filas — By MR · 2026</footer>
-
-
-<script>
-const landingId=new URLSearchParams(location.search).get("establishment_id")||"1";
-document.querySelectorAll(".panel").forEach(a=>{
- const u=new URL(a.href,location.href);u.searchParams.set("establishment_id",landingId);a.href=u.toString();
-});
-const UNIKO_API="https://uniko-filas-by-mr-production.up.railway.app";
-const UNIKO_ESTABLISHMENT_ID=Number(new URLSearchParams(location.search).get("establishment_id")||1);
-async function applyEstablishmentTheme(){
- try{
-  const r=await fetch(UNIKO_API+"/api/establishments/"+UNIKO_ESTABLISHMENT_ID);
-  if(!r.ok)return;
-  const establishment=await r.json();
-  const color=establishment.primary_color||"#174B35";
-  document.documentElement.style.setProperty("--brand",color);
-  document.documentElement.style.setProperty("--brand-strong",color);
-  document.documentElement.style.setProperty("--brand-text",color);
-  document.documentElement.style.setProperty("--brand-soft",color);
-  document.documentElement.style.setProperty("--brand-pale",color+"22");
-  const name=document.querySelector("header h1");
-  if(name && establishment.name) name.textContent=establishment.name;
- }catch(e){console.warn("Não foi possível carregar a identidade visual.",e);}
-}
-applyEstablishmentTheme();
-</script>
-</body>
-</html>
+<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>UNIKO Filas — Acesso</title><style>
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;font-family:Inter,Arial,sans-serif;background:#f4f7f4;color:#20352b}
+.top{height:58px;padding:0 4vw;background:#174b35;color:#fff;display:flex;align-items:center;justify-content:space-between;border-bottom:2px solid #b5d5bd}
+.brand{font-size:18px;letter-spacing:1.5px;font-weight:500}.brand b{font-weight:750}.brand small{font-size:9px;letter-spacing:2px;color:#b9dfc5;margin-left:10px}
+.sub{font-size:11px;letter-spacing:1.2px;color:#c8dfce;text-transform:uppercase}
+main{width:min(1050px,92vw);margin:28px auto 40px}.foot{position:fixed;bottom:0;width:100%;height:25px;background:#174b35;color:#c8dfce;display:flex;align-items:center;justify-content:center;font-size:10px;letter-spacing:1px}
+.card{background:white;border:1px solid #e3ebe4;border-radius:12px;padding:22px;margin:16px 0;box-shadow:0 4px 16px #173b2508}
+h1{font-size:25px;font-weight:600;margin:0 0 8px}h2{font-size:17px;font-weight:600;margin:0 0 16px}p{color:#718078;line-height:1.5}
+label{display:block;font-size:12px;color:#52675a;margin:12px 0 6px}
+input,select{width:100%;padding:12px 13px;border:1px solid #d9e3da;border-radius:8px;background:#fff;font:inherit;font-size:14px;outline:none}
+input:focus,select:focus{border-color:#39845a;box-shadow:0 0 0 3px #39845a18}
+button,.btn{border:0;border-radius:8px;padding:11px 17px;background:#1d7549;color:white;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none;display:inline-block}
+button.secondary{background:#e8f2e9;color:#205b3b}button:disabled{opacity:.55;cursor:wait}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+.note{font-size:12px;color:#718078}.msg{font-size:13px;margin-top:12px;color:#276344}.error{color:#b42318}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:12px 9px;border-bottom:1px solid #edf1ed}th{font-size:11px;text-transform:uppercase;letter-spacing:.7px;color:#718078}
+.pill{font-size:10px;letter-spacing:.5px;border-radius:20px;padding:5px 9px;background:#e8f2e9;color:#276344}
+@media(max-width:600px){.top{height:52px;padding:0 4vw}.sub{font-size:9px}.brand{font-size:16px}.card{padding:16px}}
+.login{max-width:420px;margin:8vh auto}.login .logo{font-size:12px;letter-spacing:3px;color:#277348;margin-bottom:22px}.login button{width:100%;margin-top:18px}.muted{font-size:12px}</style></head><body><div id="header"></div><main class="login"><div class="logo">GESTÃO INTELIGENTE DE ATENDIMENTO</div><h1>Bem-vindo ao UNIKO Filas</h1><p class="muted">Acede à tua área de gestão com as credenciais fornecidas.</p><section class="card"><form id="login"><label>Email</label><input id="email" type="email" autocomplete="username" required><label>Palavra-passe</label><input id="password" type="password" autocomplete="current-password" required><button id="submit">Entrar</button><div id="msg" class="msg"></div></form></section><p class="muted">Quiosque e ecrã público utilizam os links próprios do estabelecimento.</p></main><div class="foot">UNIKO FILAS · BY MR</div><script src="common.js"></script><script>document.getElementById("header").innerHTML=slimHeader("ACESSO À PLATAFORMA");document.getElementById("login").onsubmit=async e=>{e.preventDefault();let b=document.getElementById("submit"),m=document.getElementById("msg");b.disabled=true;m.textContent="A validar acesso…";try{let d=await api("/api/auth/login",{method:"POST",body:JSON.stringify({email:document.getElementById("email").value,password:document.getElementById("password").value})});sessionStorage.setItem("uniko_token",d.access_token);location.href=d.user.role==="superadmin"?"admin.html":"gestao.html"}catch(err){m.textContent=err.message;m.className="msg error"}finally{b.disabled=false}};</script></body></html>

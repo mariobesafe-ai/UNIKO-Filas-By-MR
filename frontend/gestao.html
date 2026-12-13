@@ -1,0 +1,24 @@
+<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>UNIKO Filas — Gestão</title><style>
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;font-family:Inter,Arial,sans-serif;background:#f4f7f4;color:#20352b}
+.top{height:58px;padding:0 4vw;background:#174b35;color:#fff;display:flex;align-items:center;justify-content:space-between;border-bottom:2px solid #b5d5bd}
+.brand{font-size:18px;letter-spacing:1.5px;font-weight:500}.brand b{font-weight:750}.brand small{font-size:9px;letter-spacing:2px;color:#b9dfc5;margin-left:10px}
+.sub{font-size:11px;letter-spacing:1.2px;color:#c8dfce;text-transform:uppercase}
+main{width:min(1050px,92vw);margin:28px auto 40px}.foot{position:fixed;bottom:0;width:100%;height:25px;background:#174b35;color:#c8dfce;display:flex;align-items:center;justify-content:center;font-size:10px;letter-spacing:1px}
+.card{background:white;border:1px solid #e3ebe4;border-radius:12px;padding:22px;margin:16px 0;box-shadow:0 4px 16px #173b2508}
+h1{font-size:25px;font-weight:600;margin:0 0 8px}h2{font-size:17px;font-weight:600;margin:0 0 16px}p{color:#718078;line-height:1.5}
+label{display:block;font-size:12px;color:#52675a;margin:12px 0 6px}
+input,select{width:100%;padding:12px 13px;border:1px solid #d9e3da;border-radius:8px;background:#fff;font:inherit;font-size:14px;outline:none}
+input:focus,select:focus{border-color:#39845a;box-shadow:0 0 0 3px #39845a18}
+button,.btn{border:0;border-radius:8px;padding:11px 17px;background:#1d7549;color:white;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none;display:inline-block}
+button.secondary{background:#e8f2e9;color:#205b3b}button:disabled{opacity:.55;cursor:wait}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+.note{font-size:12px;color:#718078}.msg{font-size:13px;margin-top:12px;color:#276344}.error{color:#b42318}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:12px 9px;border-bottom:1px solid #edf1ed}th{font-size:11px;text-transform:uppercase;letter-spacing:.7px;color:#718078}
+.pill{font-size:10px;letter-spacing:.5px;border-radius:20px;padding:5px 9px;background:#e8f2e9;color:#276344}
+@media(max-width:600px){.top{height:52px;padding:0 4vw}.sub{font-size:9px}.brand{font-size:16px}.card{padding:16px}}
+</style></head><body><div id="head"></div><main><h1 id="title">A carregar…</h1><p>Configura os balcões e consulta os links do teu estabelecimento.</p><div class="grid"><section class="card"><h2>Novo balcão / serviço</h2><form id="new"><label>Nome do balcão</label><input id="counterName" placeholder="Ex.: Atendimento geral" required><label>Prefixo das senhas</label><input id="prefix" maxlength="10" placeholder="Ex.: A" required><button>Adicionar balcão</button><div id="msg" class="msg"></div></form></section><section class="card"><h2>Links do estabelecimento</h2><p class="note">Coloca o quiosque num tablet ou computador e o ecrã público na televisão.</p><p id="links" class="url">A carregar…</p></section></div><section class="card"><h2>Balcões configurados</h2><table><thead><tr><th>Balcão</th><th>Prefixo</th><th>Estado</th></tr></thead><tbody id="rows"></tbody></table></section></main><div class="foot">UNIKO FILAS · BY MR</div><script src="common.js"></script><script>
+document.getElementById("head").innerHTML=slimHeader("ÁREA DO ESTABELECIMENTO");let est;
+async function load(){est=await api("/api/establishment");document.getElementById("title").textContent=est.name;let k=location.origin+"/kiosk.html?e="+encodeURIComponent(est.public_key),t=location.origin+"/tv.html?e="+encodeURIComponent(est.public_key);document.getElementById("links").innerHTML=`Quiosque: <a href="${k}" target="_blank">${k}</a><br>Ecrã público: <a href="${t}" target="_blank">${t}</a>`;let cs=await api("/api/counters?establishment_id="+est.id);document.getElementById("rows").innerHTML=cs.map(c=>`<tr><td>${c.name}</td><td>${c.prefix}</td><td>${c.active?"Ativo":"Inativo"}</td></tr>`).join("")||'<tr><td colspan="3">Ainda sem balcões.</td></tr>'}
+document.getElementById("new").onsubmit=async e=>{e.preventDefault();let m=document.getElementById("msg");try{await api("/api/counters",{method:"POST",body:JSON.stringify({name:counterName.value,prefix:prefix.value.toUpperCase()})});m.textContent="Balcão criado.";m.className="msg";e.target.reset();load()}catch(x){m.textContent=x.message;m.className="msg error"}};
+(async()=>{try{let me=await api("/api/auth/me");if(me.role==="superadmin")location.href="admin.html";else await load()}catch{location.href="index.html"}})();
+</script></body></html>

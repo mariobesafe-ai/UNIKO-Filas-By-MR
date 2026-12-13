@@ -1,190 +1,25 @@
-
-<!DOCTYPE html>
-<html lang="pt-PT">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>UNIKO Filas | Tirar Senha</title>
-
-<style>
-:root{--brand:#174b35;--brand-strong:#1d7549;--brand-text:#205b3b;--brand-soft:#b9dfc5;--brand-pale:#e6f3e9;}
-*{box-sizing:border-box}
-body{margin:0;font-family:Arial,sans-serif;background:#f1f5f1;color:#20392c}
-header{background:var(--brand);color:white;padding:25px;text-align:center}
-header h1{margin:0;font-size:30px}
-header p{margin:6px 0 0;color:var(--brand-soft)}
-main{max-width:850px;margin:40px auto;padding:20px;text-align:center}
-h2{font-size:30px}
-.services{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px;margin-top:30px}
-button{border:0;border-radius:16px;padding:30px 15px;background:white;color:var(--brand-text);font-size:23px;font-weight:bold;cursor:pointer;box-shadow:0 4px 18px #00000012}
-button:active{transform:scale(.98)}
-button:disabled{opacity:.5;cursor:wait}
-#result{display:none;background:white;border-radius:18px;padding:30px;margin-top:30px}
-#number{font-size:65px;font-weight:bold;color:var(--brand-strong)}
-#message{color:#718078}
-small{color:#718078}
-#error{color:#a33;margin-top:20px}
-</style>
-</head>
-
-<body>
-
-<header>
-<h1>UNIKO Filas</h1>
-<p>BY MR · BEM-VINDO</p>
-</header>
-
-<main>
-
-<h2>Escolha o seu atendimento</h2>
-<p>Selecione o serviço pretendido para retirar uma senha.</p>
-
-<div class="services" id="services">
-<p>A carregar serviços...</p>
-</div>
-
-<p id="error"></p>
-
-<section id="result">
-<p>A sua senha é</p>
-<div id="number"></div>
-<p id="message">Aguarde pela chamada no ecrã.</p>
-<button onclick="resetKiosk()">Concluído</button>
-</section>
-
-<p><small>UNIKO Filas — By MR</small></p>
-
-</main>
-
-<script>
-const API="https://uniko-filas-by-mr-production.up.railway.app";
-const ESTABLISHMENT_ID=Number(new URLSearchParams(location.search).get('establishment_id')||1);
-
-async function readResponse(response){
- const text=await response.text();
- let data={};
-
- try{
-  data=text?JSON.parse(text):{};
- }catch(e){
-  data={detail:text||"Resposta inválida do servidor."};
- }
-
- if(!response.ok){
-  throw new Error(data.detail||"Erro de comunicação com o servidor.");
- }
-
- return data;
-}
-
-async function loadCounters(){
-
- const container=document.getElementById("services");
- const error=document.getElementById("error");
-
- container.innerHTML="<p>A carregar serviços...</p>";
- error.textContent="";
-
- try{
-
-  const response=await fetch(
-   API+"/api/counters?establishment_id="+ESTABLISHMENT_ID
-  );
-
-  const counters=await readResponse(response);
-
-  const activeCounters=counters.filter(c=>c.active);
-
-  container.innerHTML="";
-
-  if(activeCounters.length===0){
-   container.innerHTML="<p>Não existem serviços disponíveis neste momento.</p>";
-   return;
-  }
-
-  activeCounters.forEach(counter=>{
-
-   const button=document.createElement("button");
-
-   button.textContent=counter.name;
-   button.onclick=()=>issue(counter.id,button);
-
-   container.appendChild(button);
-
-  });
-
- }catch(e){
-
-  container.innerHTML="<p>Não foi possível carregar os serviços.</p>";
-  error.textContent=e.message;
-
- }
-
-}
-
-async function issue(counterId,button){
-
- const buttons=document.querySelectorAll(".services button");
- buttons.forEach(b=>b.disabled=true);
-
- try{
-
-  const response=await fetch(API+"/api/tickets",{
-   method:"POST",
-   headers:{"Content-Type":"application/json"},
-   body:JSON.stringify({counter_id:counterId})
-  });
-
-  const data=await readResponse(response);
-
-  document.getElementById("number").textContent=data.ticket;
-  document.getElementById("message").textContent=
-   "Aguarde pela chamada no ecrã.";
-
-  document.getElementById("result").style.display="block";
-
- }catch(error){
-
-  alert(error.message||"Não foi possível emitir a senha.");
-  buttons.forEach(b=>b.disabled=false);
-  console.error(error);
-
- }
-
-}
-
-function resetKiosk(){
-
- document.getElementById("result").style.display="none";
- document.getElementById("number").textContent="";
- loadCounters();
-
-}
-
-loadCounters();
-
-</script>
-
-
-<script>
-const UNIKO_API="https://uniko-filas-by-mr-production.up.railway.app";
-const UNIKO_ESTABLISHMENT_ID=Number(new URLSearchParams(location.search).get("establishment_id")||1);
-async function applyEstablishmentTheme(){
- try{
-  const r=await fetch(UNIKO_API+"/api/establishments/"+UNIKO_ESTABLISHMENT_ID);
-  if(!r.ok)return;
-  const establishment=await r.json();
-  const color=establishment.primary_color||"#174B35";
-  document.documentElement.style.setProperty("--brand",color);
-  document.documentElement.style.setProperty("--brand-strong",color);
-  document.documentElement.style.setProperty("--brand-text",color);
-  document.documentElement.style.setProperty("--brand-soft",color);
-  document.documentElement.style.setProperty("--brand-pale",color+"22");
-  const name=document.querySelector("header h1");
-  if(name && establishment.name) name.textContent=establishment.name;
- }catch(e){console.warn("Não foi possível carregar a identidade visual.",e);}
-}
-applyEstablishmentTheme();
-</script>
-</body>
-</html>
+<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>UNIKO Filas — Quiosque</title><style>
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;font-family:Inter,Arial,sans-serif;background:#f4f7f4;color:#20352b}
+.top{height:58px;padding:0 4vw;background:#174b35;color:#fff;display:flex;align-items:center;justify-content:space-between;border-bottom:2px solid #b5d5bd}
+.brand{font-size:18px;letter-spacing:1.5px;font-weight:500}.brand b{font-weight:750}.brand small{font-size:9px;letter-spacing:2px;color:#b9dfc5;margin-left:10px}
+.sub{font-size:11px;letter-spacing:1.2px;color:#c8dfce;text-transform:uppercase}
+main{width:min(1050px,92vw);margin:28px auto 40px}.foot{position:fixed;bottom:0;width:100%;height:25px;background:#174b35;color:#c8dfce;display:flex;align-items:center;justify-content:center;font-size:10px;letter-spacing:1px}
+.card{background:white;border:1px solid #e3ebe4;border-radius:12px;padding:22px;margin:16px 0;box-shadow:0 4px 16px #173b2508}
+h1{font-size:25px;font-weight:600;margin:0 0 8px}h2{font-size:17px;font-weight:600;margin:0 0 16px}p{color:#718078;line-height:1.5}
+label{display:block;font-size:12px;color:#52675a;margin:12px 0 6px}
+input,select{width:100%;padding:12px 13px;border:1px solid #d9e3da;border-radius:8px;background:#fff;font:inherit;font-size:14px;outline:none}
+input:focus,select:focus{border-color:#39845a;box-shadow:0 0 0 3px #39845a18}
+button,.btn{border:0;border-radius:8px;padding:11px 17px;background:#1d7549;color:white;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none;display:inline-block}
+button.secondary{background:#e8f2e9;color:#205b3b}button:disabled{opacity:.55;cursor:wait}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+.note{font-size:12px;color:#718078}.msg{font-size:13px;margin-top:12px;color:#276344}.error{color:#b42318}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:12px 9px;border-bottom:1px solid #edf1ed}th{font-size:11px;text-transform:uppercase;letter-spacing:.7px;color:#718078}
+.pill{font-size:10px;letter-spacing:.5px;border-radius:20px;padding:5px 9px;background:#e8f2e9;color:#276344}
+@media(max-width:600px){.top{height:52px;padding:0 4vw}.sub{font-size:9px}.brand{font-size:16px}.card{padding:16px}}
+body{background:#f2f6f2}main{max-width:850px;text-align:center}.services{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin:28px 0}.services button{padding:25px 14px;font-size:19px;background:#fff;color:#205b3b;border:1px solid #dfe9e0;box-shadow:0 3px 12px #0000000a}#result{display:none;padding:25px;background:#fff;border-radius:12px}#number{font-size:64px;color:#187344;font-weight:700}</style></head><body><div id="head"></div><main><h1 id="est">A carregar…</h1><p>Escolhe o atendimento pretendido para retirar uma senha.</p><div id="services" class="services"></div><p id="error" class="msg error"></p><section id="result"><p>A tua senha</p><div id="number"></div><p>Aguarda pela chamada no ecrã.</p><button onclick="resetKiosk()">Concluído</button></section></main><div class="foot">UNIKO FILAS · BY MR</div><script src="common.js"></script><script>
+document.getElementById("head").innerHTML=slimHeader("QUIOSQUE DE SENHAS");let counters=[];
+async function load(){if(!key())throw Error("Este link não identifica um estabelecimento.");let d=await api("/api/public/counters?key="+encodeURIComponent(key()));document.getElementById("est").textContent=d.establishment;counters=d.counters;let box=document.getElementById("services");box.innerHTML="";counters.forEach(c=>{let b=document.createElement("button");b.textContent=c.name;b.onclick=()=>issue(c.id);box.appendChild(b)});if(!counters.length)box.textContent="Não existem serviços disponíveis."}
+async function issue(id){document.querySelectorAll(".services button").forEach(b=>b.disabled=true);try{let d=await api("/api/public/tickets?key="+encodeURIComponent(key()),{method:"POST",body:JSON.stringify({counter_id:id})});document.getElementById("number").textContent=d.ticket;document.getElementById("result").style.display="block"}catch(e){document.getElementById("error").textContent=e.message;document.querySelectorAll(".services button").forEach(b=>b.disabled=false)}}
+function resetKiosk(){document.getElementById("result").style.display="none";document.getElementById("error").textContent="";document.querySelectorAll(".services button").forEach(b=>b.disabled=false)}
+load().catch(e=>document.getElementById("error").textContent=e.message);
+</script></body></html>
