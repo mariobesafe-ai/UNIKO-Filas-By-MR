@@ -257,7 +257,7 @@ def public_theme(key: str, db: Session = Depends(get_db)):
 @app.get("/api/counters")
 def list_counters(establishment_id: int, user: User = Depends(require_manager), db: Session = Depends(get_db)):
     manager_establishment(user,establishment_id)
-    items=db.scalars(select(Counter).where(Counter.establishment_id==establishment_id).order_by(Counter.id)).all()
+    items=db.scalars(select(Counter).where(Counter.establishment_id==establishment_id, Counter.deleted.is_(False)).order_by(Counter.id)).all()
     return [{"id":c.id,"name":c.name,"prefix":c.prefix,"active":c.active,"staff_key":c.staff_key} for c in items]
 
 @app.post("/api/counters")
@@ -275,6 +275,18 @@ def set_counter(counter_id:int, active:bool, user:User=Depends(require_manager),
     if not c: raise HTTPException(404,"Balcão não encontrado.")
     manager_establishment(user,c.establishment_id); c.active=active; db.commit()
     return {"id":c.id,"active":c.active}
+
+@app.delete("/api/counters/{counter_id}")
+def delete_counter(counter_id:int, user:User=Depends(require_manager), db:Session=Depends(get_db)):
+    c=db.get(Counter,counter_id)
+    if not c or c.deleted:
+        raise HTTPException(404,"Balcão não encontrado.")
+    manager_establishment(user,c.establishment_id)
+    # Arquiva em vez de apagar: as senhas antigas continuam ligadas ao balcão.
+    c.active=False
+    c.deleted=True
+    db.commit()
+    return {"id":c.id,"deleted":True,"history_preserved":True}
 
 # Rotas públicas: apenas a chave aleatória do estabelecimento identifica o espaço.
 @app.get("/api/public/counters")

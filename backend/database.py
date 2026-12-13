@@ -29,6 +29,7 @@ def create_tables():
         conn.execute(text("UPDATE establishments SET primary_color = '#2468A5' WHERE lower(name) LIKE '%ótica%' AND primary_color = '#1d7549'"))
         conn.execute(text("UPDATE establishments SET primary_color = '#2468A5' WHERE lower(name) LIKE '%otica%' AND primary_color = '#1d7549'"))
         conn.execute(text("ALTER TABLE counters ADD COLUMN IF NOT EXISTS staff_key VARCHAR(64)"))
+        conn.execute(text("ALTER TABLE counters ADD COLUMN IF NOT EXISTS deleted BOOLEAN NOT NULL DEFAULT FALSE"))
         rows = conn.execute(text("SELECT id FROM counters WHERE staff_key IS NULL OR staff_key = ''")).fetchall()
         for row in rows:
             conn.execute(text("UPDATE counters SET staff_key = :key WHERE id = :id"),
