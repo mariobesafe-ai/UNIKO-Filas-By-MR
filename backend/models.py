@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 class Base(DeclarativeBase):
@@ -12,6 +12,8 @@ class Establishment(Base):
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     public_key: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False, default="")
     primary_color: Mapped[str] = mapped_column(String(7), nullable=False, default="#1d7549")
+    logo_data: Mapped[str | None] = mapped_column(Text, nullable=True)
+    logo_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
 class User(Base):
     __tablename__ = "users"

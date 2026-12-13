@@ -80,6 +80,9 @@ class VirtualTicketInput(BaseModel):
     phone: str = Field(min_length=8, max_length=24)
 class ThemeInput(BaseModel):
     primary_color: str = Field(pattern=r"^#[0-9A-Fa-f]{6}$")
+class BrandingInput(BaseModel):
+    image_data: str = Field(min_length=30, max_length=2200000)
+    enabled: bool = True
 class MediaInput(BaseModel):
     title: str = Field(min_length=1, max_length=150)
     media_type: str = Field(pattern=r"^(image|video|youtube)$")
@@ -210,6 +213,47 @@ def update_establishment_theme(data: ThemeInput, user: User = Depends(require_ma
     db.commit()
     return {"primary_color": est.primary_color}
 
+@app.get("/api/establishment/branding")
+def get_establishment_branding(user: User = Depends(require_manager), db: Session = Depends(get_db)):
+    if user.role == "superadmin":
+        raise HTTPException(400, "Aceda primeiro a um estabelecimento.")
+    est = db.get(Establishment, user.establishment_id)
+    return {"image_data": est.logo_data, "enabled": bool(est.logo_enabled)}
+
+@app.put("/api/establishment/branding")
+def save_establishment_branding(data: BrandingInput, user: User = Depends(require_manager), db: Session = Depends(get_db)):
+    if user.role != "manager" or not user.establishment_id:
+        raise HTTPException(403, "Apenas o responsável do estabelecimento pode alterar a imagem.")
+    import base64, re
+    match = re.fullmatch(r"data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})", data.image_data)
+    if not match:
+        raise HTTPException(400, "Formato inválido. Utiliza PNG, JPG ou WEBP.")
+    try:
+        raw = base64.b64decode(match.group(2), validate=True)
+    except Exception:
+        raise HTTPException(400, "A imagem enviada não é válida.")
+    if len(raw) > 1_500_000:
+        raise HTTPException(413, "A imagem deve ter no máximo 1,5 MB.")
+    est = db.get(Establishment, user.establishment_id)
+    if not est or not est.active:
+        raise HTTPException(404, "Estabelecimento não encontrado ou inativo.")
+    est.logo_data = data.image_data
+    est.logo_enabled = data.enabled
+    db.commit()
+    return {"ok": True, "enabled": est.logo_enabled}
+
+@app.delete("/api/establishment/branding")
+def delete_establishment_branding(user: User = Depends(require_manager), db: Session = Depends(get_db)):
+    if user.role != "manager" or not user.establishment_id:
+        raise HTTPException(403, "Apenas o responsável do estabelecimento pode remover a imagem.")
+    est = db.get(Establishment, user.establishment_id)
+    if not est:
+        raise HTTPException(404, "Estabelecimento não encontrado.")
+    est.logo_data = None
+    est.logo_enabled = False
+    db.commit()
+    return {"ok": True}
+
 @app.post("/api/establishment/close-day")
 def close_establishment_day(user: User = Depends(require_manager), db: Session = Depends(get_db)):
     """Fecho manual do dia: preserva histórico, encerra pendentes e reinicia sequências."""
@@ -301,6 +345,12 @@ def public_media(key: str, db: Session = Depends(get_db)):
     est=public_establishment(db,key)
     items=db.scalars(select(MediaItem).where(MediaItem.establishment_id==est.id,MediaItem.active.is_(True)).order_by(MediaItem.sort_order,MediaItem.id)).all()
     return [{"title":x.title,"media_type":x.media_type,"url":x.url,"duration":x.duration} for x in items]
+
+@app.get("/api/public/branding")
+def public_establishment_branding(key: str, db: Session = Depends(get_db)):
+    est = public_establishment(db, key)
+    return {"image_data": est.logo_data if est.logo_enabled else None,
+            "enabled": bool(est.logo_enabled and est.logo_data)}
 
 @app.get("/api/public/theme")
 def public_theme(key: str, db: Session = Depends(get_db)):

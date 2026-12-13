@@ -25,6 +25,8 @@ def create_tables():
                          {"key": secrets.token_urlsafe(24), "id": row[0]})
         conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_establishments_public_key ON establishments (public_key)"))
         conn.execute(text("ALTER TABLE establishments ADD COLUMN IF NOT EXISTS primary_color VARCHAR(7) NOT NULL DEFAULT '#1d7549'"))
+        conn.execute(text("ALTER TABLE establishments ADD COLUMN IF NOT EXISTS logo_data TEXT"))
+        conn.execute(text("ALTER TABLE establishments ADD COLUMN IF NOT EXISTS logo_enabled BOOLEAN NOT NULL DEFAULT FALSE"))
         # A Ótica de Braga recebe a paleta azul por defeito, sem substituir outras cores personalizadas.
         conn.execute(text("UPDATE establishments SET primary_color = '#2468A5' WHERE lower(name) LIKE '%ótica%' AND primary_color = '#1d7549'"))
         conn.execute(text("UPDATE establishments SET primary_color = '#2468A5' WHERE lower(name) LIKE '%otica%' AND primary_color = '#1d7549'"))
