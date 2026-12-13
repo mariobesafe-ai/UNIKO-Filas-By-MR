@@ -195,14 +195,14 @@ def get_my_establishment(user: User = Depends(require_manager), db: Session = De
 def list_counters(establishment_id: int, user: User = Depends(require_manager), db: Session = Depends(get_db)):
     manager_establishment(user,establishment_id)
     items=db.scalars(select(Counter).where(Counter.establishment_id==establishment_id).order_by(Counter.id)).all()
-    return [{"id":c.id,"name":c.name,"prefix":c.prefix,"active":c.active} for c in items]
+    return [{"id":c.id,"name":c.name,"prefix":c.prefix,"active":c.active,"staff_key":c.staff_key} for c in items]
 
 @app.post("/api/counters")
 def create_counter(data: CounterInput, user: User = Depends(require_manager), db: Session = Depends(get_db)):
     if user.role=="superadmin": raise HTTPException(400,"A criação de balcões deve ser feita dentro da conta do estabelecimento.")
     est=db.get(Establishment,user.establishment_id)
     if not est or not est.active: raise HTTPException(403,"Estabelecimento inativo.")
-    item=Counter(establishment_id=est.id,name=data.name.strip(),prefix=data.prefix.upper(),next_number=1)
+    item=Counter(establishment_id=est.id,name=data.name.strip(),prefix=data.prefix.upper(),next_number=1,staff_key=secrets.token_urlsafe(24))
     db.add(item); db.commit(); db.refresh(item)
     return {"id":item.id,"name":item.name,"prefix":item.prefix,"active":item.active}
 
@@ -243,6 +243,49 @@ def public_tv(key:str,db:Session=Depends(get_db)):
         c=db.get(Counter,t.counter_id); return ticket_label(t,c)
     return {"establishment":est.name,"current":fmt(latest[0]) if latest else None,
             "history":[fmt(t) for t in latest[1:4]],"waiting":[fmt(t) for t in waiting]}
+
+def public_staff_counter(db: Session, key: str):
+    counter = db.scalar(select(Counter).where(Counter.staff_key == key, Counter.active.is_(True)))
+    if not counter:
+        raise HTTPException(404, "Link de balcão inválido ou balcão inativo.")
+    est = db.get(Establishment, counter.establishment_id)
+    if not est or not est.active:
+        raise HTTPException(404, "Estabelecimento inativo.")
+    return counter
+
+@app.get("/api/public/staff")
+def public_staff_info(key: str, db: Session = Depends(get_db)):
+    c = public_staff_counter(db, key)
+    est = db.get(Establishment, c.establishment_id)
+    return {"establishment": est.name, "counter": c.name, "prefix": c.prefix}
+
+@app.post("/api/public/staff/call-next")
+def public_staff_call_next(key: str, db: Session = Depends(get_db)):
+    c = public_staff_counter(db, key)
+    t = db.scalars(select(Ticket).where(Ticket.counter_id == c.id, Ticket.status == "waiting")
+        .order_by(Ticket.created_at, Ticket.id).limit(1)).first()
+    if not t:
+        return {"message": "Não existem senhas em espera."}
+    t.status = "called"; t.called_at = datetime.utcnow(); db.commit()
+    return ticket_label(t, c)
+
+@app.post("/api/public/staff/tickets/{ticket_id}/repeat")
+def public_staff_repeat(ticket_id: int, key: str, db: Session = Depends(get_db)):
+    c = public_staff_counter(db, key)
+    t = db.get(Ticket, ticket_id)
+    if not t or t.counter_id != c.id or t.status != "called":
+        raise HTTPException(404, "Senha não encontrada ou não está em atendimento neste balcão.")
+    t.called_at = datetime.utcnow(); db.commit()
+    return ticket_label(t, c)
+
+@app.post("/api/public/staff/tickets/{ticket_id}/finish")
+def public_staff_finish(ticket_id: int, key: str, db: Session = Depends(get_db)):
+    c = public_staff_counter(db, key)
+    t = db.get(Ticket, ticket_id)
+    if not t or t.counter_id != c.id or t.status != "called":
+        raise HTTPException(404, "Senha não encontrada ou não está em atendimento neste balcão.")
+    t.status = "finished"; t.finished_at = datetime.utcnow(); db.commit()
+    return {"id": t.id, "status": "finished"}
 
 @app.post("/api/staff/counters/{counter_id}/call-next")
 def call_next(counter_id:int,user:User=Depends(require_manager),db:Session=Depends(get_db)):

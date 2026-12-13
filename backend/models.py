@@ -31,6 +31,7 @@ class Counter(Base):
     prefix: Mapped[str] = mapped_column(String(10), nullable=False)
     next_number: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    staff_key: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False, default="")
 
 class Ticket(Base):
     __tablename__ = "tickets"

@@ -24,6 +24,12 @@ def create_tables():
             conn.execute(text("UPDATE establishments SET public_key = :key WHERE id = :id"),
                          {"key": secrets.token_urlsafe(24), "id": row[0]})
         conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_establishments_public_key ON establishments (public_key)"))
+        conn.execute(text("ALTER TABLE counters ADD COLUMN IF NOT EXISTS staff_key VARCHAR(64)"))
+        rows = conn.execute(text("SELECT id FROM counters WHERE staff_key IS NULL OR staff_key = ''")).fetchall()
+        for row in rows:
+            conn.execute(text("UPDATE counters SET staff_key = :key WHERE id = :id"),
+                         {"key": secrets.token_urlsafe(24), "id": row[0]})
+        conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_counters_staff_key ON counters (staff_key)"))
 
 def get_db():
     db = SessionLocal()
