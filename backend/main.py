@@ -5,7 +5,7 @@ from fastapi import FastAPI, Depends, HTTPException, Header
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.orm import Session
-from sqlalchemy import select
+from sqlalchemy import select, func
 import jwt
 from pwdlib import PasswordHash
 
@@ -75,6 +75,8 @@ class ManagerInput(BaseModel):
     password: str = Field(min_length=10, max_length=128)
 class TicketInput(BaseModel):
     counter_id: int
+class ThemeInput(BaseModel):
+    primary_color: str = Field(pattern=r"^#[0-9A-Fa-f]{6}$")
 
 def current_user(authorization: str | None = Header(default=None), db: Session = Depends(get_db)):
     if not authorization or not authorization.lower().startswith("bearer "):
@@ -189,7 +191,20 @@ def update_establishment(establishment_id: int, active: bool,
 def get_my_establishment(user: User = Depends(require_manager), db: Session = Depends(get_db)):
     if user.role=="superadmin": raise HTTPException(400,"Escolha um estabelecimento na administração geral.")
     est=db.get(Establishment,user.establishment_id)
-    return {"id":est.id,"name":est.name,"public_key":est.public_key,"active":est.active}
+    return {"id":est.id,"name":est.name,"public_key":est.public_key,"active":est.active,"primary_color":est.primary_color}
+
+@app.put("/api/establishment/theme")
+def update_establishment_theme(data: ThemeInput, user: User = Depends(require_manager), db: Session = Depends(get_db)):
+    if user.role == "superadmin": raise HTTPException(400, "Aceda primeiro a um estabelecimento.")
+    est = db.get(Establishment, user.establishment_id)
+    est.primary_color = data.primary_color.upper()
+    db.commit()
+    return {"primary_color": est.primary_color}
+
+@app.get("/api/public/theme")
+def public_theme(key: str, db: Session = Depends(get_db)):
+    est = public_establishment(db, key)
+    return {"establishment": est.name, "primary_color": est.primary_color or "#1D7549"}
 
 @app.get("/api/counters")
 def list_counters(establishment_id: int, user: User = Depends(require_manager), db: Session = Depends(get_db)):
@@ -259,6 +274,35 @@ def public_staff_info(key: str, db: Session = Depends(get_db)):
     est = db.get(Establishment, c.establishment_id)
     return {"establishment": est.name, "counter": c.name, "prefix": c.prefix}
 
+@app.get("/api/public/staff/theme")
+def public_staff_theme(key: str, db: Session = Depends(get_db)):
+    c = public_staff_counter(db, key)
+    est = db.get(Establishment, c.establishment_id)
+    return {"primary_color": est.primary_color or "#1D7549"}
+
+@app.get("/api/public/staff/queues")
+def public_staff_queues(key: str, db: Session = Depends(get_db)):
+    own = public_staff_counter(db, key)
+    est = db.get(Establishment, own.establishment_id)
+    counters = db.scalars(select(Counter).where(Counter.establishment_id == est.id, Counter.active.is_(True)).order_by(Counter.id)).all()
+    result = []
+    for c in counters:
+        count = db.scalar(select(func.count(Ticket.id)).where(Ticket.counter_id == c.id, Ticket.status == "waiting")) or 0
+        tickets = db.scalars(select(Ticket).where(Ticket.counter_id == c.id, Ticket.status == "waiting").order_by(Ticket.created_at, Ticket.id).limit(30)).all()
+        result.append({"counter_id": c.id, "name": c.name, "prefix": c.prefix, "waiting_count": count, "waiting": [ticket_label(t, c) for t in tickets]})
+    return {"establishment": est.name, "queues": result}
+
+@app.post("/api/public/staff/counters/{counter_id}/call-next")
+def public_staff_call_counter(counter_id: int, key: str, db: Session = Depends(get_db)):
+    own = public_staff_counter(db, key)
+    target = db.get(Counter, counter_id)
+    if not target or not target.active or target.establishment_id != own.establishment_id:
+        raise HTTPException(403, "Este balcão não pertence ao mesmo estabelecimento ou está inativo.")
+    t = db.scalars(select(Ticket).where(Ticket.counter_id == target.id, Ticket.status == "waiting").order_by(Ticket.created_at, Ticket.id).limit(1)).first()
+    if not t: return {"message": "Não existem senhas em espera neste balcão."}
+    t.status = "called"; t.called_at = datetime.utcnow(); db.commit()
+    return ticket_label(t, target)
+
 @app.post("/api/public/staff/call-next")
 def public_staff_call_next(key: str, db: Session = Depends(get_db)):
     c = public_staff_counter(db, key)
@@ -273,17 +317,17 @@ def public_staff_call_next(key: str, db: Session = Depends(get_db)):
 def public_staff_repeat(ticket_id: int, key: str, db: Session = Depends(get_db)):
     c = public_staff_counter(db, key)
     t = db.get(Ticket, ticket_id)
-    if not t or t.counter_id != c.id or t.status != "called":
-        raise HTTPException(404, "Senha não encontrada ou não está em atendimento neste balcão.")
+    if not t or t.establishment_id != c.establishment_id or t.status != "called":
+        raise HTTPException(404, "Senha não encontrada ou não está em atendimento neste estabelecimento.")
     t.called_at = datetime.utcnow(); db.commit()
-    return ticket_label(t, c)
+    return ticket_label(t, db.get(Counter, t.counter_id))
 
 @app.post("/api/public/staff/tickets/{ticket_id}/finish")
 def public_staff_finish(ticket_id: int, key: str, db: Session = Depends(get_db)):
     c = public_staff_counter(db, key)
     t = db.get(Ticket, ticket_id)
-    if not t or t.counter_id != c.id or t.status != "called":
-        raise HTTPException(404, "Senha não encontrada ou não está em atendimento neste balcão.")
+    if not t or t.establishment_id != c.establishment_id or t.status != "called":
+        raise HTTPException(404, "Senha não encontrada ou não está em atendimento neste estabelecimento.")
     t.status = "finished"; t.finished_at = datetime.utcnow(); db.commit()
     return {"id": t.id, "status": "finished"}
 

@@ -11,6 +11,7 @@ class Establishment(Base):
     name: Mapped[str] = mapped_column(String(150), nullable=False)
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     public_key: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False, default="")
+    primary_color: Mapped[str] = mapped_column(String(7), nullable=False, default="#1d7549")
 
 class User(Base):
     __tablename__ = "users"
