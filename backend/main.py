@@ -10,7 +10,7 @@ import jwt
 from pwdlib import PasswordHash
 
 from database import create_tables, get_db, SessionLocal
-from models import Establishment, Counter, Ticket, User
+from models import Establishment, Counter, Ticket, User, MediaItem
 
 JWT_SECRET = os.getenv("JWT_SECRET")
 if not JWT_SECRET:
@@ -80,6 +80,12 @@ class VirtualTicketInput(BaseModel):
     phone: str = Field(min_length=8, max_length=24)
 class ThemeInput(BaseModel):
     primary_color: str = Field(pattern=r"^#[0-9A-Fa-f]{6}$")
+class MediaInput(BaseModel):
+    title: str = Field(min_length=1, max_length=150)
+    media_type: str = Field(pattern=r"^(image|video|youtube)$")
+    url: str = Field(min_length=8, max_length=2000)
+    duration: int = Field(default=10, ge=3, le=300)
+    active: bool = True
 
 def current_user(authorization: str | None = Header(default=None), db: Session = Depends(get_db)):
     if not authorization or not authorization.lower().startswith("bearer "):
@@ -251,6 +257,50 @@ def close_establishment_day(user: User = Depends(require_manager), db: Session =
         "counters_reset": len(counters),
         "next_number": 1
     }
+
+
+@app.get("/api/media")
+def list_media(user: User = Depends(require_manager), db: Session = Depends(get_db)):
+    if user.role == "superadmin":
+        raise HTTPException(400, "Abre a conta de um estabelecimento para gerir conteúdos.")
+    items = db.scalars(select(MediaItem).where(MediaItem.establishment_id == user.establishment_id).order_by(MediaItem.sort_order, MediaItem.id)).all()
+    return [{"id":x.id,"title":x.title,"media_type":x.media_type,"url":x.url,"duration":x.duration,"active":x.active} for x in items]
+
+@app.post("/api/media")
+def create_media(data: MediaInput, user: User = Depends(require_manager), db: Session = Depends(get_db)):
+    if user.role == "superadmin" or not user.establishment_id:
+        raise HTTPException(403, "Apenas o responsável do estabelecimento pode adicionar conteúdos.")
+    from urllib.parse import urlparse
+    parsed = urlparse(data.url.strip())
+    if parsed.scheme != "https" or not parsed.netloc:
+        raise HTTPException(400, "Utiliza um endereço HTTPS válido.")
+    if data.media_type == "youtube" and not any(h in parsed.netloc.lower() for h in ("youtube.com", "youtu.be")):
+        raise HTTPException(400, "Para YouTube, indica um link youtube.com ou youtu.be.")
+    item = MediaItem(establishment_id=user.establishment_id, title=data.title.strip(), media_type=data.media_type,
+                     url=data.url.strip(), duration=data.duration, active=data.active,
+                     sort_order=db.scalar(select(func.max(MediaItem.sort_order)).where(MediaItem.establishment_id==user.establishment_id)) or 0)
+    db.add(item); db.commit(); db.refresh(item)
+    return {"id":item.id,"title":item.title,"media_type":item.media_type,"url":item.url,"duration":item.duration,"active":item.active}
+
+@app.patch("/api/media/{media_id}")
+def update_media(media_id: int, active: bool, user: User = Depends(require_manager), db: Session = Depends(get_db)):
+    item=db.get(MediaItem,media_id)
+    if not item: raise HTTPException(404,"Conteúdo não encontrado.")
+    manager_establishment(user,item.establishment_id); item.active=active; db.commit()
+    return {"id":item.id,"active":item.active}
+
+@app.delete("/api/media/{media_id}")
+def delete_media(media_id: int, user: User = Depends(require_manager), db: Session = Depends(get_db)):
+    item=db.get(MediaItem,media_id)
+    if not item: raise HTTPException(404,"Conteúdo não encontrado.")
+    manager_establishment(user,item.establishment_id); db.delete(item); db.commit()
+    return {"ok":True}
+
+@app.get("/api/public/media")
+def public_media(key: str, db: Session = Depends(get_db)):
+    est=public_establishment(db,key)
+    items=db.scalars(select(MediaItem).where(MediaItem.establishment_id==est.id,MediaItem.active.is_(True)).order_by(MediaItem.sort_order,MediaItem.id)).all()
+    return [{"title":x.title,"media_type":x.media_type,"url":x.url,"duration":x.duration} for x in items]
 
 @app.get("/api/public/theme")
 def public_theme(key: str, db: Session = Depends(get_db)):

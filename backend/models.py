@@ -50,3 +50,16 @@ class Ticket(Base):
     virtual_token: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True, index=True)
     presence_token: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True, index=True)
     presence_confirmed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+
+class MediaItem(Base):
+    __tablename__ = "media_items"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    establishment_id: Mapped[int] = mapped_column(ForeignKey("establishments.id"), nullable=False, index=True)
+    title: Mapped[str] = mapped_column(String(150), nullable=False)
+    media_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    url: Mapped[str] = mapped_column(String(2000), nullable=False)
+    duration: Mapped[int] = mapped_column(Integer, default=10, nullable=False)
+    active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
