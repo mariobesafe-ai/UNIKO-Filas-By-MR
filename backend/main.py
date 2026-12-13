@@ -37,6 +37,17 @@ class EstablishmentInput(BaseModel):
     name: str
 
 
+class EstablishmentBrandingInput(BaseModel):
+    primary_color: str
+
+
+def validate_hex_color(value: str) -> str:
+    import re
+    if not re.fullmatch(r"#[0-9a-fA-F]{6}", value):
+        raise HTTPException(status_code=422, detail="A cor deve estar em formato HEX, por exemplo #174B35.")
+    return value.upper()
+
+
 class CounterInput(BaseModel):
     establishment_id: int
     name: str
@@ -78,7 +89,40 @@ def create_establishment(
     return {
         "id": item.id,
         "name": item.name,
-        "active": item.active
+        "active": item.active,
+        "primary_color": item.primary_color
+    }
+
+
+@app.get("/api/establishments/{establishment_id}")
+def get_establishment(establishment_id: int, db: Session = Depends(get_db)):
+    item = db.get(Establishment, establishment_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="Estabelecimento não encontrado")
+    return {
+        "id": item.id,
+        "name": item.name,
+        "active": item.active,
+        "primary_color": item.primary_color
+    }
+
+
+@app.patch("/api/establishments/{establishment_id}/branding")
+def update_establishment_branding(
+    establishment_id: int,
+    data: EstablishmentBrandingInput,
+    db: Session = Depends(get_db)
+):
+    item = db.get(Establishment, establishment_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="Estabelecimento não encontrado")
+    item.primary_color = validate_hex_color(data.primary_color)
+    db.commit()
+    db.refresh(item)
+    return {
+        "id": item.id,
+        "name": item.name,
+        "primary_color": item.primary_color
     }
 
 
@@ -327,6 +371,7 @@ def tv_data(
 
     return {
         "establishment": establishment.name,
+        "primary_color": establishment.primary_color,
         "current": current,
         "previous": previous,
         "waiting": waiting

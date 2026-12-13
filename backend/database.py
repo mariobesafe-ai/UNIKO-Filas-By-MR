@@ -1,7 +1,7 @@
 
 import os
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import sessionmaker
 
 from models import Base
@@ -34,6 +34,13 @@ SessionLocal = sessionmaker(
 
 def create_tables():
     Base.metadata.create_all(bind=engine)
+    # Compatibilidade com instalações em que a tabela já exista.
+    columns = {column["name"] for column in inspect(engine).get_columns("establishments")}
+    if "primary_color" not in columns:
+        with engine.begin() as connection:
+            connection.execute(text(
+                "ALTER TABLE establishments ADD COLUMN primary_color VARCHAR(7) NOT NULL DEFAULT '#174b35'"
+            ))
 
 
 def get_db():

@@ -20,6 +20,7 @@ class Establishment(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     name: Mapped[str] = mapped_column(String(150), nullable=False)
+    primary_color: Mapped[str] = mapped_column(String(7), default="#174b35", nullable=False)
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
 
